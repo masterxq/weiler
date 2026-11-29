@@ -561,10 +561,49 @@ void Loader::fillCaches()
     if(!bobJobs)
         throw std::runtime_error("jobs not found");
 
+    // Weiler: the caches of nations not loaded for this game are emptied. They would still point into archives of an
+    // earlier game, which are gone when the game data changed in between (original data <-> free world).
+    const auto resetNationCaches = [this](Nation nation) {
+        const auto resetAll = [](auto& sprites) {
+            for(glSmartBitmap& bmp : sprites)
+                bmp.reset();
+        };
+        for(const auto type : helpers::enumRange<BuildingType>())
+        {
+            building_cache[nation][type].building.reset();
+            building_cache[nation][type].skeleton.reset();
+            building_cache[nation][type].door.reset();
+        }
+        for(const auto type : helpers::enumRange<FlagType>())
+            resetAll(flag_cache[nation][type]);
+        for(const auto job : helpers::enumRange<Job>())
+        {
+            for(const auto dir : helpers::EnumRange<Direction>{})
+                resetAll(bob_jobs_cache[nation][job][dir]);
+        }
+        for(const auto dir : helpers::EnumRange<Direction>{})
+            resetAll(fat_carrier_cache[nation][dir]);
+        boundary_stone_cache[nation].reset();
+        for(const auto rank : helpers::range(NUM_SOLDIER_RANKS))
+        {
+            for(const auto dir : helpers::range(2))
+            {
+                FightSprites& sprites = fight_cache[nation][rank][dir];
+                resetAll(sprites.attacking);
+                for(auto& defending : sprites.defending)
+                    resetAll(defending);
+                sprites.hit.reset();
+            }
+        }
+    };
+
     for(const auto nation : helpers::enumRange<Nation>())
     {
         if(!nation_gfx[nation])
+        {
+            resetNationCaches(nation);
             continue;
+        }
         // BUILDINGS
         for(const auto type : helpers::enumRange<BuildingType>())
         {
