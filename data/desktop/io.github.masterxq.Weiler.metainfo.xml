@@ -28,16 +28,30 @@
       <li xml:lang="de">Die Römer- und die Weltkampagne</li>
       <li>Saving and loading with several slots and an autosave</li>
       <li xml:lang="de">Speichern und Laden mit mehreren Plätzen und automatischem Sichern</li>
+      <li>A free game world of its own, "Spandorf", with four maps and a campaign of two chapters</li>
+      <li xml:lang="de">Eine eigene freie Spielwelt "Spandorf" mit vier Karten und einer Kampagne mit zwei Kapiteln</li>
       <li>Portrait and landscape, touch, mouse and keyboard</li>
       <li xml:lang="de">Hoch- und Querformat, Touch, Maus und Tastatur</li>
     </ul>
     <p>
-      The game data of the Gold Edition is not included. Weiler asks for its folder on the first start;
-      weiler-pack-data builds a local package from it for all users of the computer.
+      Weiler also runs without the original data: the free game world "Spandorf", a village of wooden toys
+      with the same rules, is included (generated graphics, sounds and maps, CC0). With both data sets the
+      world can be switched in the settings and in a running game.
     </p>
     <p xml:lang="de">
-      Die Spieldaten der Gold Edition sind nicht enthalten. Weiler fragt beim ersten Start nach ihrem Ordner;
-      weiler-pack-data baut daraus ein lokales Paket für alle Nutzer des Rechners.
+      Weiler läuft auch ohne die Originaldaten: Die freie Spielwelt "Spandorf", ein Dorf aus Holzspielzeug mit
+      denselben Regeln, ist enthalten (erzeugte Grafiken, Klänge und Karten, CC0). Sind beide Datensätze da,
+      lässt sich die Welt in den Einstellungen und im laufenden Spiel umschalten.
+    </p>
+    <p>
+      The game data of the Gold Edition is not included. Weiler asks for its folder on the first start or
+      offers the free world; weiler-pack-data builds a local package from the original data for all users of
+      the computer.
+    </p>
+    <p xml:lang="de">
+      Die Spieldaten der Gold Edition sind nicht enthalten. Weiler fragt beim ersten Start nach ihrem Ordner
+      oder bietet die freie Welt an; weiler-pack-data baut aus den Originaldaten ein lokales Paket für alle
+      Nutzer des Rechners.
     </p>
   </description>
   <launchable type="desktop-id">io.github.masterxq.Weiler.desktop</launchable>

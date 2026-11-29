@@ -1,7 +1,7 @@
 .\" SPDX-License-Identifier: GPL-2.0-or-later
-.TH WEILER 6 2026-11-25 "Weiler 0.1.0" "Games"
+.TH WEILER 6 2026-11-26 "Weiler 0.1.0" "Games"
 .SH NAME
-weiler \- settlement building game for touch screens, plays the data of the Gold Edition
+weiler \- settlement building game for touch screens, plays the data of the Gold Edition or its own free world
 .SH SYNOPSIS
 .B weiler
 .RB [ \-\-data
@@ -23,8 +23,14 @@ plays the classic settlement building game of 1996 from the data of its Gold Edi
 (taken from Return to the Roots), with a new interface made for touch screens.
 It works with touch, mouse and keyboard, in portrait and landscape.
 .PP
-The game data is not included.
-Weiler looks for the folder that contains
+The game data of the Gold Edition is not included.
+Without it Weiler plays its own free game world \(lqSpandorf\(rq (a village of wooden toys with the same rules,
+four maps and a campaign with two chapters; generated graphics, sounds and maps, CC0), installed in
+.IR /usr/share/games/weiler/free .
+The start screen offers it when the original data is missing; with both, the world is switched in the
+settings (\(lqSpielwelt\(rq) or in a running game.
+.PP
+Weiler looks for the folder of the original data that contains
 .I DATA
 and
 .I GFX
@@ -46,6 +52,9 @@ the medium.
 .TP
 .BI \-\-data " folder"
 Folder with the game data (contains DATA and GFX).
+It may also be the
+.I S2
+folder of the free game world; then Weiler starts in the free world.
 .TP
 .B \-\-fullscreen
 Start in full screen mode.
@@ -82,6 +91,11 @@ The introduction in the main menu shows the gestures step by step.
 .B WEILER_DATA
 Folder with the game data.
 .TP
+.B WEILER_FREE_DATA
+Folder of the free game world (its root or its
+.I S2
+folder) instead of the installed one.
+.TP
 .B WEILER_USERDATA
 Folder for settings and savegames (default:
 .IR $XDG_DATA_HOME/weiler ).
@@ -97,12 +111,22 @@ Size of the interface, like
 .SH FILES
 .TP
 .I $XDG_DATA_HOME/weiler/settings.ini
-Settings, including the remembered folder of the game data.
+Settings, including the remembered folder of the game data and the chosen world
+.RB ( data.set ).
 .TP
 .I $XDG_DATA_HOME/weiler/SAVE/
 Savegames.
 .TP
 .I /usr/share/games/weiler/
 Program data: fonts, music, the world descriptions and campaigns of Return to the Roots.
+.TP
+.I /usr/share/games/weiler/free/
+The free game world: game data
+.RI ( S2 ),
+campaign \(lqSpandorf\(rq
+.RI ( campaigns/spandorf ),
+names and translations
+.RI ( theme ", " languages ),
+license (CC0-1.0).
 .SH SEE ALSO
 .BR weiler\-pack\-data (6)

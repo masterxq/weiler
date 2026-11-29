@@ -19,7 +19,10 @@ Build-Depends: debhelper-compat (= 13),
                libharfbuzz-dev,
                libgles-dev,
                libegl-dev,
-               libvorbis-dev
+               libvorbis-dev,
+               python3,
+               python3-numpy,
+               python3-pil
 Standards-Version: 4.7.2
 Homepage: https://github.com/masterxq/weiler
 Vcs-Browser: https://github.com/masterxq/weiler
@@ -42,7 +45,14 @@ Description: settlement building game for touch screens
  against computer opponents, the Roman and the world campaign, saving and
  loading with several slots and an autosave.
  .
+ Weiler also runs without the original data: it ships its own free game
+ world "Spandorf" (a village of wooden toys, generated at build time, CC0)
+ with the same rules, four maps and a campaign with two chapters. With
+ both data sets the world can be switched in the settings and in a
+ running game.
+ .
  The game data of the Gold Edition is not included. Weiler asks for its
- folder on the first start and remembers it. weiler-pack-data builds the
- local package weiler-data from the game folder or a CD image, for all
- users of the computer (bchunk and 7zip are needed for CD images).
+ folder on the first start (or offers the free world) and remembers it.
+ weiler-pack-data builds the local package weiler-data from the game
+ folder or a CD image, for all users of the computer (bchunk and 7zip are
+ needed for CD images).

@@ -5,7 +5,9 @@ Comment: The game rules, the AI and the file formats are a frozen copy of
  Return to the Roots (https://github.com/Return-To-The-Roots/s25client and
  its submodules, commits in third_party/rttr/COMMITS) with the user
  interface removed and the changes listed in THIRD_PARTY.md. No data of the
- original game is part of the source or the package.
+ original game is part of the source or the package. The free game world
+ "Spandorf" (/usr/share/games/weiler/free) is generated at build time by the
+ generators in tools/freedata from the specifications in data/free.
 
 Files: *
 Copyright: 2026 Weiler contributors
@@ -14,6 +16,28 @@ License: GPL-2.0-or-later
 Files: data/desktop/io.github.masterxq.Weiler.metainfo.xml
 Copyright: 2026 Weiler contributors
 License: CC0-1.0
+
+Files: data/free/*
+Copyright: 2026 Weiler contributors
+License: CC0-1.0
+Comment: Specifications of the free game world "Spandorf": map descriptions,
+ names, translations of core messages, campaign "Spandorf"
+ (data/free/campaigns/spandorf: campaign.lua, mission scripts and texts),
+ role map and structure reference (data/free/reference: only structure
+ numbers of the original data, no pixels, colors, sounds, texts or maps).
+ The game data generated from them at build time (graphics, sounds, maps,
+ catalog; installed in /usr/share/games/weiler/free) is CC0-1.0 as well.
+ Made with the help of AI tools; the license choice is to be confirmed
+ before publication (tools/freedata/PROGRESS.md).
+
+Files: data/free/CMakeLists.txt
+       data/free/BuildFreeData.cmake
+       data/free/BuildFreeMaps.cmake
+       tools/freedata/*
+       src/tools/datatool/*
+Copyright: 2026 Weiler contributors
+License: GPL-2.0-or-later
+Comment: Build rules and generators of the free game world.
 
 Files: third_party/rttr/*
 Copyright: 2005-2026 Settlers Freaks (sf-team at siedler25.org)

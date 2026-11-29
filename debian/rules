@@ -4,6 +4,7 @@
 # Generic ARMv8-A code on arm64 (WEILER_ARM_TUNING=OFF): the package also runs on phones older than ARMv8.2.
 
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
 
 %:
 	dh $@ --buildsystem=cmake+ninja
@@ -15,6 +16,14 @@ override_dh_auto_configure:
 		-DWEILER_SOURCE_PATHS=OFF \
 		-DWEILER_USE_CCACHE=OFF \
 		-DWEILER_ARM_TUNING=OFF
+
+# Tests without the interface tests (label ui): those need an OpenGL context (offscreen) and mostly the original
+# game data; they run in development builds (ctest -L ui).
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	ctest --test-dir obj-$(DEB_HOST_GNU_TYPE) --output-on-failure -LE ui \
+		-j$(or $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS))),1)
+endif
 
 # Lato comes from fonts-lato (debian/weiler.links)
 override_dh_auto_install:

@@ -39,6 +39,14 @@ Changes against upstream:
   `readLongString` (libutil), `Serializer::popBool` (libutil), block headers in `ArchivItem_Map.cpp` (libsiedler2).
 - `Loader`: accessors for the nation archives (preloading of the sprite atlas); the carrier cache uses an empty
   archive for the addon graphics that are not loaded.
+- `Loader::fillCaches`: the sprite caches of nations not loaded for the current game are emptied instead of kept
+  (they pointed into archives of an earlier game, which are freed when Weiler switches between the original data
+  and the free game world).
+- Military buildings are upgraded in place to the next size (`nobMilitary`: `canUpgrade`, `startUpgrade`, delivery
+  of boards and stones, build steps, type change; the soldiers stay inside). New game command `UpgradeMilitary`
+  (`GameCommands`, `GameCommandFactory`), `BQCalculator` can treat the node of the building itself as free, the German
+  core text "Militärgebäude ausgebaut" in `rttr-de.po`. Savegame version 16 (`SerializedGameData`): savegames and
+  replays of this version do not load in older versions.
 - `ai/random.cpp`: the AI generator starts without `random_device`, it is seeded from the game seed.
 - Lua: `rttr:SetCampaignChapterCompleted(campaign, chapter)` reports a completed campaign chapter to the frontend
   (`ILocalGameState`); the Roman mission scripts (`data/RTTR/campaigns/roman/MISS2*.lua`) call it at their final
@@ -99,3 +107,16 @@ FluidR3_GM: Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe. License: MIT 
     SOFTWARE.
 
 The interface sounds are synthesized at runtime (`src/app/Audio.cpp`), no sample files.
+
+## Free game world "Spandorf" (`data/free`, `tools/freedata`)
+
+Own work of this project, no third-party content: graphics, sounds (synthesized with numpy, no recorded samples),
+maps, names and campaign texts are generated or written for Weiler. The specifications in `data/free` and the
+generated data set (`build/freedata/free`, installed `<datadir>/free`) are CC0-1.0 (`data/free/LICENSE`); the
+generators in `tools/freedata` and `src/tools/datatool` are GPL-2.0-or-later. The build uses Python 3 with numpy
+and PIL (Pillow); neither is shipped or linked. The generators read the atlas positions of the terrain textures from
+the RTTR world descriptions (`third_party/rttr/data/RTTR/gamedata/world/*.lua`, see above) and only structure
+numbers of the original data (`data/free/reference/inventory.json`: indices, types, sizes, anchors; no pixels,
+colors, sounds, texts or maps). The ship names of the core (`gameData/ShipNames.h`) are replaced in the free world
+by the names in `data/free/theme/names.tsv`. The change to `Loader::fillCaches` for switching between the two
+worlds is listed under Return to the Roots.
