@@ -15,6 +15,8 @@
 #include "nodeObjs/noShip.h"
 #include "buildings/nobHarborBuilding.h"
 #include "factories/BuildingFactory.h"
+#include "nodeObjs/noFlag.h"
+#include "pathfinding/FindPathForRoad.h"
 #include "helpers/EnumRange.h"
 #include "postSystem/PostManager.h"
 #include "addons/const_addons.h"
@@ -23,12 +25,15 @@
 #include "gameData/WorldDescription.h"
 #include <iostream>
 #include <map>
+#include <optional>
 #include "gameTypes/BuildingQuality.h"
 #include "gameData/BuildingProperties.h"
 #include "buildings/nobBaseWarehouse.h"
 #include "buildings/nobMilitary.h"
 #include "buildings/nobUsual.h"
 #include "buildings/noBuildingSite.h"
+#include "figures/nofBuildingWorker.h"
+#include "buildings/nobShipYard.h"
 #include "Names.h"
 #include "Loader.h"
 #include "RttrConfig.h"
@@ -53,16 +58,30 @@ namespace bfs = boost::filesystem;
 
 namespace weiler {
 
+namespace {
+/// Game data folder (<RTTR_GAME>) whose start files are loaded; empty if none
+bfs::path gStartFilesOf;
+} // namespace
+
 bool ensureStartFilesLoaded()
 {
-    static bool loaded = false;
-    if(!loaded)
+    // Loaded again when <RTTR_GAME> points to another folder (switching between the original data and the free
+    // world): the loader reloads every file whose resolved path changed and keeps the others
+    const bfs::path game = RTTRCONFIG.expandPath("<RTTR_GAME>");
+    if(!gStartFilesOf.empty() && gStartFilesOf == game)
+        return true;
+    static bool allocator = false;
+    if(!allocator)
     {
         libsiedler2::setAllocator(new GlAllocator());
-        LOADER.initResourceFolders();
-        loaded = LOADER.loadFilesAtStart();
+        allocator = true;
     }
-    return loaded;
+    gStartFilesOf.clear();
+    LOADER.initResourceFolders();
+    if(!LOADER.loadFilesAtStart())
+        return false;
+    gStartFilesOf = game;
+    return true;
 }
 
 GameScreen::GameScreen(App& app, std::unique_ptr<Session> session)
@@ -237,6 +256,7 @@ bool GameScreen::saveTo(const std::string& path)
     boost::system::error_code ec;
     bfs::create_directories(bfs::path(path).parent_path(), ec);
     saving_ = session_->saveInBackground(path);
+    writeSaveInfo(path, app_.paths().dataSet);
     const auto t1 = std::chrono::steady_clock::now();
     // Picture for the savegame lists (encoded on a worker thread as well)
     app_.saveThumbnail(bfs::path(path).replace_extension(".png").string());
@@ -262,6 +282,45 @@ bool GameScreen::loadFrom(const std::string& path)
         return false;
     }
     startGame(app_, [save, path] { return Session::loadGame(std::move(*save), path); });
+    return true;
+}
+
+bool GameScreen::switchDataSet(DataPaths::DataSet set)
+{
+    // Graphics and game logic are separate: the game is saved, the other data set is loaded and the savegame
+    // continues there (same game frame, buildings, figures). The savegame stays as a fallback.
+    if(!app_.paths().has(set) || set == app_.paths().dataSet)
+        return false;
+    const std::string path = (RTTRCONFIG.expandPath(s25::folders::save) / "datasetswitch.sav").string();
+    Session::waitForSaves();
+    boost::system::error_code ec;
+    bfs::create_directories(bfs::path(path).parent_path(), ec);
+    if(!session_->save(path))
+    {
+        hud_->toast("Speichern fehlgeschlagen");
+        return false;
+    }
+    writeSaveInfo(path, app_.paths().dataSet);
+    std::cout << "Switching the game data at GF " << session_->getGF() << std::endl;
+    // The view stays as it was: camera, zoom, speed and pause
+    const gfx::Camera cam = view_.cam;
+    const unsigned speed = speedFactor_;
+    const bool paused = paused_;
+    App& app = app_;
+    startGame(
+      app,
+      [&app, set, path] {
+          if(!app.switchDataSet(set))
+              app.notify("Die andere Spielwelt ließ sich nicht laden.");
+          return Session::loadGame(path);
+      },
+      [cam, speed, paused](GameScreen& screen) {
+          screen.view().cam.x = cam.x;
+          screen.view().cam.y = cam.y;
+          screen.view().cam.zoom = cam.zoom;
+          screen.setSpeedFactor(speed);
+          screen.setPaused(paused);
+      });
     return true;
 }
 
@@ -318,7 +377,15 @@ void GameScreen::completeMission(const std::string& campaignId, size_t mission)
     if(missionDone(app_.settings(), campaignId, mission))
         return;
     markMissionDone(app_.settings(), campaignId, mission);
-    hud_->toast("Kapitel " + std::to_string(mission + 1) + " geschafft. Das nächste Kapitel ist offen.");
+    // The last chapter completes the campaign
+    bool last = false;
+    for(const Campaign& c : loadCampaigns(app_.paths().campaignDirs()))
+    {
+        if(c.id == campaignId)
+            last = mission + 1 >= c.missionTitles.size();
+    }
+    hud_->toast("Kapitel " + std::to_string(mission + 1) + " geschafft. "
+                + (last ? "Die Kampagne ist komplett." : "Das nächste Kapitel ist offen."));
 }
 
 void GameScreen::campaignMissionWon()
@@ -327,7 +394,7 @@ void GameScreen::campaignMissionWon()
     // have a script, a free game on the same map does not count
     if(!session_->hasScript())
         return;
-    for(const Campaign& c : loadCampaigns())
+    for(const Campaign& c : loadCampaigns(app_.paths().campaignDirs()))
     {
         for(size_t i = 0; i < c.missionTitles.size(); ++i)
         {
@@ -479,15 +546,37 @@ bool GameScreen::testPoint(const std::string& spec, float& x, float& y)
             return false;
     } else if(kind == "ship")
     {
+        // A ship waiting for expedition orders first, else the first ship
         if(me.getShips().empty())
             return false;
         pt = me.getShips().front()->getPos();
+        for(const noShip* ship : me.getShips())
+        {
+            if(ship->isWaitingForExpeditionInstructions())
+            {
+                pt = ship->getPos();
+                break;
+            }
+        }
     } else if(kind == "hqflag" || kind == "foundflag")
     {
         const MapPoint base = kind == "hqflag" ? me.getHQPos() : testFound_;
         if(!base.isValid())
             return false;
         pt = world.getNeighbour(base, Direction::SouthEast);
+    } else if(kind == "foundnb")
+    {
+        // Neighbour node of "found": foundnb:nw|ne|w|e|sw|se (exactly on the node)
+        static const std::pair<const char*, Direction> dirs[] = {
+          {"w", Direction::West},      {"nw", Direction::NorthWest}, {"ne", Direction::NorthEast},
+          {"e", Direction::East},      {"se", Direction::SouthEast}, {"sw", Direction::SouthWest}};
+        if(!testFound_.isValid())
+            return false;
+        for(const auto& d : dirs)
+        {
+            if(arg == d.first)
+                pt = world.getNeighbour(testFound_, d.second);
+        }
     } else if(kind == "bld")
     {
         pt = findBuildingByName(me, arg);
@@ -505,6 +594,32 @@ bool GameScreen::testPoint(const std::string& spec, float& x, float& y)
     x = p.x;
     y = p.y;
     return x >= 0 && y >= 0 && x < static_cast<float>(app_.width()) && y < static_cast<float>(app_.height());
+}
+
+bool GameScreen::connectTestFlag(MapPoint flagPt)
+{
+    GameWorld& world = session_->world();
+    const unsigned meId = localPlayer();
+    std::vector<MapPoint> flags;
+    for(const MapPoint p : world.getPointsInRadius(flagPt, 12))
+    {
+        const auto* flag = world.getSpecObj<noFlag>(p);
+        if(p != flagPt && flag && flag->getPlayer() == meId)
+            flags.push_back(p);
+    }
+    std::stable_sort(flags.begin(), flags.end(), [&](MapPoint a, MapPoint b) {
+        return world.calcDistance(flagPt, a) < world.calcDistance(flagPt, b);
+    });
+    for(const MapPoint target : flags)
+    {
+        const std::vector<Direction> route = findPathForRoad(world, flagPt, target, false, 30);
+        if(route.size() >= 2)
+        {
+            world.BuildRoad(static_cast<unsigned char>(meId), false, flagPt, route);
+            return true;
+        }
+    }
+    return false;
 }
 
 bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::string>& args)
@@ -577,7 +692,7 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
             if(arg(0) == n.first)
                 want = n.second;
         }
-        // Options: from=hq|found|enemy min=<n> mil near=tree|granite|water
+        // Options: from=hq|found|enemy|x,y min=<n> mil near=tree|granite|water res=coal|iron|gold|granite
         std::map<std::string, std::string> opt;
         for(size_t i = 1; i < args.size(); ++i)
         {
@@ -585,6 +700,9 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
             opt[args[i].substr(0, eq)] = eq == std::string::npos ? "1" : args[i].substr(eq + 1);
         }
         MapPoint from = opt["from"] == "found" && testFound_.isValid() ? testFound_ : me.getHQPos();
+        int fromX, fromY;
+        if(parsePair(opt["from"], fromX, fromY))
+            from = MapPoint(static_cast<MapCoord>(fromX), static_cast<MapCoord>(fromY));
         const bool towardEnemy = opt["from"] == "enemy";
         if(towardEnemy)
         {
@@ -608,6 +726,7 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
         const unsigned minDist = opt["min"].empty() ? 2u : static_cast<unsigned>(std::stoul(opt["min"]));
         const bool needMil = !opt["mil"].empty();
         const std::string near = opt["near"];
+        const std::string res = opt["res"];
         auto resourcesNear = [&](MapPoint pt) {
             unsigned n = 0;
             for(const MapPoint p : world.getPointsInRadius(pt, 4))
@@ -645,6 +764,18 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
                     continue;
                 if(!near.empty() && resourcesNear(pt) < 4)
                     continue;
+                if(!res.empty())
+                {
+                    // res=coal|iron|gold|granite: a deposit under the node (mines)
+                    const Resource r = world.getNode(pt).resources;
+                    static const std::map<std::string, ResourceType> resNames = {{"coal", ResourceType::Coal},
+                                                                                 {"iron", ResourceType::Iron},
+                                                                                 {"gold", ResourceType::Gold},
+                                                                                 {"granite", ResourceType::Granite}};
+                    const auto it = resNames.find(res);
+                    if(it == resNames.end() || r.getType() != it->second || r.getAmount() == 0)
+                        continue;
+                }
                 const unsigned d = world.calcDistance(from, pt);
                 if(d >= minDist && d < bestDist)
                 {
@@ -662,7 +793,10 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
     }
     if(cmd == "findroad")
     {
-        // Nearest own road node from the HQ without a flag or building on it (a node in the middle of a road)
+        // Nearest own road node from the HQ without a flag or building on it (a node in the middle of a road);
+        // "game findroad flag": only where a flag fits and a new road from the HQ flag can end
+        const bool needFlag = arg(0) == "flag";
+        const MapPoint hqFlag = world.getNeighbour(me.getHQPos(), Direction::SouthEast);
         MapPoint best = MapPoint::invalid();
         unsigned bestDist = 100000;
         const MapExtent size = world.getSize();
@@ -677,6 +811,10 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
                 for(const auto dir : helpers::EnumRange<Direction>{})
                     road |= world.getPointRoad(pt, dir) != PointRoad::None;
                 const unsigned d = world.calcDistance(me.getHQPos(), pt);
+                if(road && d < bestDist && needFlag
+                   && (gwv_->getBQ(pt) == BuildingQuality::Nothing
+                       || findPathForRoad(*gwv_, hqFlag, pt, false, 12).size() < 2))
+                    continue;
                 if(road && d < bestDist)
                 {
                     best = pt;
@@ -804,6 +942,8 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
         people[Job::Builder] = 4;
         people[Job::Scout] = 4;
         people[Job::Helper] = 10;
+        // A boatwright for a boatyard next to the harbor (the harbor is not connected to the HQ)
+        people[Job::Shipwright] = 1;
         harbor->addToInventory(people, true);
         for(const auto dir : helpers::EnumRange<Direction>{})
         {
@@ -820,6 +960,293 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
         testFound_ = hp;
         std::cout << "[script] harbor at " << hp.x << "," << hp.y << ", ships " << me.getNumShips() << std::endl;
         return true;
+    }
+    if(cmd == "attack")
+    {
+        // attack <n>: attack the building at "found" (see findenemy) with up to n soldiers
+        if(!testFound_.isValid())
+            return false;
+        world.Attack(static_cast<unsigned char>(meId), testFound_, static_cast<unsigned>(std::stoul(arg(0))), true);
+        return true;
+    }
+    if(cmd == "geologist")
+    {
+        // geologist: call a geologist to the flag at "found" or of the building at "found" (or the HQ flag)
+        const MapPoint base = testFound_.isValid() ? testFound_ : me.getHQPos();
+        const MapPoint flagPt = world.getSpecObj<noFlag>(base) ? base : world.getNeighbour(base, Direction::SouthEast);
+        world.getPlayer(meId).callFlagWorker(flagPt, Job::Geologist);
+        return true;
+    }
+    if(cmd == "flag")
+    {
+        // flag: put a flag on "found" (see findbq flag) and connect it by road to the nearest own flag
+        if(!testFound_.isValid() || !world.SetFlag(testFound_, meId))
+            return false;
+        const bool connected = connectTestFlag(testFound_);
+        std::cout << "[script] flag at " << testFound_.x << "," << testFound_.y
+                  << (connected ? " (connected)" : " (no road)") << std::endl;
+        return true;
+    }
+    if(cmd == "shipyards")
+    {
+        // shipyards: every own boatyard builds ships instead of boats
+        for(const auto* b : me.getBuildingRegister().getBuildings(BuildingType::Shipyard))
+        {
+            if(auto* yard = world.getSpecObj<nobShipYard>(b->getPos()))
+                yard->setMode(nobShipYard::Mode::Ships);
+        }
+        return true;
+    }
+    if(cmd == "seek")
+    {
+        // seek job:<n>|bld:<name>|fight|ship|expedition <max GF>: run the game until a figure of job n works on the
+        // map (a building worker in a work state, others standing still), the named own building works, a fight
+        // happens, the player has a ship or a ship waits for expedition orders; then centre on it (screenshots of
+        // work and fight animations, seafaring)
+        const std::string what = arg(0);
+        const unsigned maxGf = args.size() > 1 ? static_cast<unsigned>(std::stoul(arg(1))) : 3000u;
+        auto working = [](const noFigure& f) {
+            if(const auto* bw = dynamic_cast<const nofBuildingWorker*>(&f))
+            {
+                using S = nofBuildingWorker::State;
+                const S st = bw->getState();
+                return st == S::Work || st == S::HunterShooting || st == S::HunterEviscerating
+                       || st == S::CatapultTargetBuilding;
+            }
+            return !f.isMoving();
+        };
+        auto find = [&]() -> MapPoint {
+            if(what.rfind("bld:", 0) == 0)
+            {
+                const MapPoint pt = findBuildingByName(me, what.substr(4));
+                const auto* b = pt.isValid() ? world.getSpecObj<nobUsual>(pt) : nullptr;
+                const auto* w = b ? b->getWorker() : nullptr;
+                using S = nofBuildingWorker::State;
+                const bool works = w
+                                   && (w->getState() == S::Work || w->getState() == S::CatapultTargetBuilding
+                                       || w->getState() == S::CatapultBackoff);
+                return works ? pt : MapPoint::invalid();
+            }
+            if(what == "ship" || what == "expedition")
+            {
+                // An own ship (built or not), or one waiting for expedition orders
+                for(const noShip* ship : me.getShips())
+                {
+                    if(what == "ship" || ship->isWaitingForExpeditionInstructions())
+                        return ship->getPos();
+                }
+                return MapPoint::invalid();
+            }
+            const bool fight = what == "fight";
+            const int job = fight ? -1 : std::stoi(what.substr(what.find(':') + 1));
+            for(unsigned yy = 0; yy < world.getHeight(); ++yy)
+            {
+                for(unsigned xx = 0; xx < world.getWidth(); ++xx)
+                {
+                    const MapPoint pt(static_cast<MapCoord>(xx), static_cast<MapCoord>(yy));
+                    for(const noBase& o : world.getFigures(pt))
+                    {
+                        if(fight && o.getGOT() == GO_Type::Fighting)
+                            return pt;
+                        const auto* f = dynamic_cast<const noFigure*>(&o);
+                        if(!fight && f && static_cast<int>(f->getJobType()) == job && working(*f))
+                            return pt;
+                    }
+                }
+            }
+            return MapPoint::invalid();
+        };
+        for(unsigned i = 0; i <= maxGf && !session_->isFinished(); ++i)
+        {
+            const MapPoint pt = find();
+            if(pt.isValid())
+            {
+                VIEWSTATE.currentGF = session_->getGF();
+                jumpTo(pt);
+                std::cout << "[script] seek " << what << " at " << pt.x << "," << pt.y << " after " << i << " GF"
+                          << std::endl;
+                return true;
+            }
+            session_->runGF();
+        }
+        VIEWSTATE.currentGF = session_->getGF();
+        return false;
+    }
+    if(cmd == "place")
+    {
+        // Test: finished building (display name) at "found" (see findbq) with its flag, connected by a road to the
+        // nearest own flag that a road reaches; screenshots of every building type without a long game.
+        // "game place <name> site" sets a building site instead
+        if(!testFound_.isValid())
+            return false;
+        std::optional<BuildingType> type;
+        for(unsigned i = 0; i < helpers::NumEnumValues_v<BuildingType>; ++i)
+        {
+            if(underscored(buildingName(static_cast<BuildingType>(i))) == arg(0))
+                type = static_cast<BuildingType>(i);
+        }
+        if(!type)
+            return false;
+        const MapPoint pt = testFound_;
+        testFound_ = MapPoint::invalid(); // one building per findbq
+        const NodalObjectType there = world.getNO(pt)->getType();
+        if(there == NodalObjectType::Building || there == NodalObjectType::Buildingsite
+           || there == NodalObjectType::Flag)
+            return false;
+        const MapPoint flagPt = world.getNeighbour(pt, Direction::SouthEast);
+        if(world.getNO(flagPt)->getType() != NodalObjectType::Flag && !world.SetFlag(flagPt, meId))
+            return false;
+        if(arg(1) == "site")
+        {
+            // A building site instead: the builder comes and builds it (construction stages)
+            world.SetBuildingSite(*type, pt, static_cast<unsigned char>(meId));
+            if(world.getNO(pt)->getType() != NodalObjectType::Buildingsite)
+                return false;
+        } else
+        {
+            world.destroyNO(pt, false);
+            BuildingFactory::createBuilding(world, *type, pt, static_cast<unsigned char>(meId), me.nation);
+            world.recalcBQAroundPointBig(pt);
+        }
+        const bool connected = connectTestFlag(flagPt);
+        testFound_ = pt;
+        std::cout << "[script] placed " << arg(0) << " at " << pt.x << "," << pt.y
+                  << (connected ? " (connected)" : " (no road)") << std::endl;
+        return true;
+    }
+    if(cmd == "stock")
+    {
+        // Test: add wares or people to the HQ: "game stock ware <GoodType> <n>" / "game stock job <Job> <n>"
+        // (enum numbers), e.g. boats for boat roads or soldiers of every rank
+        auto* hq = world.getSpecObj<nobBaseWarehouse>(me.getHQPos());
+        if(!hq || args.size() < 3)
+            return false;
+        const unsigned what = static_cast<unsigned>(std::stoul(arg(1)));
+        const unsigned n = static_cast<unsigned>(std::stoul(arg(2)));
+        if(arg(0) == "ware" && what < helpers::NumEnumValues_v<GoodType>)
+        {
+            GoodCounts goods;
+            goods[GoodType(what)] = n;
+            hq->addToInventory(goods, true);
+        } else if(arg(0) == "job" && what < helpers::NumEnumValues_v<Job>)
+        {
+            PeopleCounts people;
+            people[Job(what)] = n;
+            hq->addToInventory(people, true);
+        } else
+            return false;
+        return true;
+    }
+    if(cmd == "donkeyroads")
+    {
+        // Test: every road at the HQ flag becomes a donkey road, donkeys wait in the HQ
+        auto* flag = world.getSpecObj<noFlag>(world.getNeighbour(me.getHQPos(), Direction::SouthEast));
+        auto* hq = world.getSpecObj<nobBaseWarehouse>(me.getHQPos());
+        if(!flag || !hq)
+            return false;
+        unsigned n = 0;
+        for(const auto dir : helpers::EnumRange<Direction>{})
+        {
+            if(dir != Direction::NorthWest && flag->getRoute(dir))
+            {
+                flag->UpgradeRoad(dir);
+                ++n;
+            }
+        }
+        PeopleCounts people;
+        people[Job::PackDonkey] = 10;
+        hq->addToInventory(people, true);
+        std::cout << "[script] donkey roads " << n << std::endl;
+        return n > 0;
+    }
+    if(cmd == "boatroad")
+    {
+        // Test: a boat road over water near the HQ: two own coastal nodes 3-10 apart whose water route is free,
+        // flags on both, each connected by land to the nearest own flag; boats in the HQ for the ferrymen
+        const auto coastal = [&](MapPoint p) {
+            if(world.isWaterPoint(p) || world.getNode(p).owner != meId + 1
+               || gwv_->getBQ(p) == BuildingQuality::Nothing)
+                return false;
+            for(const auto dir : helpers::EnumRange<Direction>{})
+            {
+                if(world.isWaterPoint(world.getNeighbour(p, dir)))
+                    return true;
+            }
+            return false;
+        };
+        std::vector<MapPoint> coast;
+        for(const MapPoint p : world.getPointsInRadius(me.getHQPos(), 25))
+        {
+            if(coastal(p))
+                coast.push_back(p);
+        }
+        std::stable_sort(coast.begin(), coast.end(), [&](MapPoint a, MapPoint b) {
+            return world.calcDistance(me.getHQPos(), a) < world.calcDistance(me.getHQPos(), b);
+        });
+        auto connect = [&](MapPoint flagPt) {
+            std::vector<MapPoint> flags;
+            for(const MapPoint p : world.getPointsInRadius(flagPt, 12))
+            {
+                const auto* flag = world.getSpecObj<noFlag>(p);
+                if(p != flagPt && flag && flag->getPlayer() == meId
+                   && std::any_of(flag->getRoutes().begin(), flag->getRoutes().end(),
+                                  [](const RoadSegment* r) { return r != nullptr; }))
+                    flags.push_back(p);
+            }
+            std::stable_sort(flags.begin(), flags.end(), [&](MapPoint a, MapPoint b) {
+                return world.calcDistance(flagPt, a) < world.calcDistance(flagPt, b);
+            });
+            for(const MapPoint target : flags)
+            {
+                const std::vector<Direction> route = findPathForRoad(world, flagPt, target, false, 30);
+                if(route.size() >= 2)
+                {
+                    world.BuildRoad(static_cast<unsigned char>(meId), false, flagPt, route);
+                    return true;
+                }
+            }
+            return false;
+        };
+        for(size_t i = 0; i < coast.size(); ++i)
+        {
+            for(size_t j = i + 1; j < coast.size(); ++j)
+            {
+                const MapPoint a = coast[i], b = coast[j];
+                const unsigned d = world.calcDistance(a, b);
+                if(d < 3 || d > 10)
+                    continue;
+                std::vector<Direction> route = findPathForRoad(world, a, b, true, 14);
+                if(route.size() < 3)
+                    continue;
+                // the route must go over water (a land route along the shore is no boat road)
+                unsigned wet = 0;
+                MapPoint p = a;
+                for(const Direction dir : route)
+                {
+                    p = world.getNeighbour(p, dir);
+                    wet += world.isWaterPoint(p);
+                }
+                if(wet < 2)
+                    continue;
+                if((world.getNO(a)->getType() != NodalObjectType::Flag && !world.SetFlag(a, meId))
+                   || (world.getNO(b)->getType() != NodalObjectType::Flag && !world.SetFlag(b, meId)))
+                    continue;
+                world.BuildRoad(static_cast<unsigned char>(meId), true, a, route);
+                const bool ca = connect(a), cb = connect(b);
+                if(auto* hq = world.getSpecObj<nobBaseWarehouse>(me.getHQPos()))
+                {
+                    GoodCounts goods;
+                    goods[GoodType::Boat] = 6;
+                    hq->addToInventory(goods, true);
+                }
+                testFound_ = a;
+                jumpTo(a);
+                std::cout << "[script] boat road " << a.x << "," << a.y << " -> " << b.x << "," << b.y << " length "
+                          << route.size() << (ca && cb ? " (connected)" : " (not connected)") << std::endl;
+                return true;
+            }
+        }
+        return false;
     }
     if(cmd == "node")
     {
@@ -898,6 +1325,17 @@ bool GameScreen::testCommand(const std::string& cmd, const std::vector<std::stri
                 donkey |= pr == PointRoad::Donkey;
             }
             ok = arg(0) == "roadat" ? road : arg(0) == "noroadat" ? !road : donkey;
+        } else if(arg(0) == "flagat")
+            ok = obj && obj->getType() == NodalObjectType::Flag;
+        else if(arg(0) == "bld")
+        {
+            // expect bld <name>: a finished building of this type (display name, spaces as _) at "found"
+            ok = obj && obj->getType() == NodalObjectType::Building
+                 && underscored(buildingName(static_cast<const noBaseBuilding*>(obj)->getBuildingType())) == arg(1);
+        } else if(arg(0) == "upgrading")
+        {
+            const auto* mil = dynamic_cast<const nobMilitary*>(obj);
+            ok = mil && mil->isUpgrading();
         } else if(arg(0) == "connected")
         {
             const MapPoint flag = world.getNeighbour(at, Direction::SouthEast);

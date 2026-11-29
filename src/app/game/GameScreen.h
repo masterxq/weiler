@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "DataPaths.h"
 #include "GameInterface.h"
 #include "Screen.h"
 #include "Session.h"
@@ -56,6 +57,9 @@ public:
     /// Replace this game by a savegame; false (and a message) if the file cannot be read
     bool loadFrom(const std::string& path);
     void startTutorial(bool firstStart = false);
+    /// Continue this game with the other data set (original data or free world): save, switch, load. False (and
+    /// the game goes on) if the data set is missing or the game cannot be saved.
+    bool switchDataSet(DataPaths::DataSet set);
 
     // GameInterface
     void GI_PlayerDefeated(unsigned playerId) override;
@@ -91,6 +95,8 @@ private:
     std::shared_future<bool> saving_;
     double lastAutosave_ = 0;
     MapPoint testFound_ = MapPoint::invalid();
+    /// Test hooks: connect an own flag by road to the nearest own flag a road reaches
+    bool connectTestFlag(MapPoint flagPt);
     float testMarkX_ = 0, testMarkY_ = 0;
     unsigned testMarkFlags_ = 0;
     friend class Hud;
@@ -103,7 +109,8 @@ std::unique_ptr<Screen> createGameScreen(App& app, std::unique_ptr<Session> sess
 /// `prepare` runs on the new screen before it is shown. On failure the main menu shows the error.
 void startGame(App& app, std::function<std::unique_ptr<Session>()> create,
                std::function<void(GameScreen&)> prepare = {});
-/// Load the files of the original data needed before any game (palettes, fonts of the core, ...)
+/// Load the files of the game data needed before any game (palettes, fonts of the core, sounds); loads them again
+/// when <RTTR_GAME> points to another folder than last time
 bool ensureStartFilesLoaded();
 
 } // namespace weiler

@@ -25,8 +25,13 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <fstream>
 #include <iostream>
 #include <map>
+
+#ifndef WEILER_VERSION
+#    define WEILER_VERSION "unknown"
+#endif
 
 namespace bfs = boost::filesystem;
 
@@ -50,6 +55,26 @@ public:
     const char* name() const override { return "menu"; }
     void onPointer(const PointerEvent& ev) override { ui_.pointer(ev); }
     void onWheel(float x, float y, float d) override { ui_.wheel(x, y, d); }
+    bool testCommand(const std::string& cmd, const std::vector<std::string>& args) override
+    {
+        // expect dataset original|free: the data set in use
+        if(cmd == "expect" && args.size() == 2 && args[0] == "dataset")
+        {
+            const bool ok = args[1] == DataPaths::dataSetKey(app_.paths().dataSet);
+            std::cout << "[script] expect dataset " << args[1] << ": " << (ok ? "ok" : "no") << std::endl;
+            return ok;
+        }
+        return false;
+    }
+    bool testPoint(const std::string& spec, float& x, float& y) override
+    {
+        // backdrop: exists once the background world is shown (center of the screen)
+        if(spec != "backdrop:" || !app_.menuBackdrop().ready())
+            return false;
+        x = static_cast<float>(app_.width()) / 2;
+        y = static_cast<float>(app_.height()) / 2;
+        return true;
+    }
 
 protected:
     /// Content column (centered, limited width)
@@ -91,55 +116,6 @@ void startLoaded(App& app, const std::string& path)
 }
 
 // ------------------------------------------------------------------------------------------------------------------
-struct MapEntry
-{
-    bfs::path path;
-    std::string name;
-    unsigned w = 0, h = 0, players = 0, gfx = 0;
-};
-
-std::vector<MapEntry> scanMaps(const DataPaths& paths)
-{
-    std::vector<MapEntry> maps;
-    const std::vector<bfs::path> dirs = {paths.gameData / "DATA" / "MAPS4", paths.gameData / "DATA" / "MAPS3",
-                                         paths.gameData / "DATA" / "MAPS2", paths.gameData / "WORLDS",
-                                         paths.userData / "WORLDS"};
-    for(const auto& dir : dirs)
-    {
-        if(!bfs::is_directory(dir))
-            continue;
-        std::vector<bfs::path> files;
-        for(const auto& e : bfs::directory_iterator(dir))
-        {
-            std::string ext = e.path().extension().string();
-            std::transform(ext.begin(), ext.end(), ext.begin(), ::toupper);
-            if(ext == ".WLD" || ext == ".SWD")
-                files.push_back(e.path());
-        }
-        std::sort(files.begin(), files.end());
-        for(const auto& f : files)
-        {
-            libsiedler2::Archiv a;
-            if(libsiedler2::loader::loadMAP(f, a, true) != 0 || !a.get(0))
-                continue;
-            const auto* map = dynamic_cast<const libsiedler2::ArchivItem_Map*>(a.get(0));
-            if(!map)
-                continue;
-            const auto& h = map->getHeader();
-            MapEntry m;
-            m.path = f;
-            m.name = s25util::ansiToUTF8(h.getName());
-            m.w = h.getWidth();
-            m.h = h.getHeight();
-            m.players = h.getNumPlayers();
-            m.gfx = h.getGfxSet();
-            if(m.players >= 1)
-                maps.push_back(m);
-        }
-    }
-    return maps;
-}
-
 class NewGameScreen : public MenuScreen
 {
 public:
@@ -223,10 +199,14 @@ public:
         ui_.text(c.x, oy, "Ziel", app_.dp(13), ui_.theme.textDim);
         ui_.segmented(id("opt.goal"), {c.x, oy + app_.dp(18), c.w, app_.dp(40)}, {"Frei", "3/4 Land", "Alles"}, goal_);
         oy += app_.dp(66);
-        ui_.text(c.x, oy, "Volk", app_.dp(13), ui_.theme.textDim);
-        ui_.segmented(id("opt.nation"), {c.x, oy + app_.dp(18), c.w, app_.dp(40)}, {"Römer", "Wikinger", "Nubier", "Japaner"},
-                      nation_);
-        oy += app_.dp(66);
+        // The free world draws one nation only: all players get it
+        if(!freeWorld(app_))
+        {
+            ui_.text(c.x, oy, "Volk", app_.dp(13), ui_.theme.textDim);
+            ui_.segmented(id("opt.nation"), {c.x, oy + app_.dp(18), c.w, app_.dp(40)},
+                          {"Römer", "Wikinger", "Nubier", "Japaner"}, nation_);
+            oy += app_.dp(66);
+        }
         ui_.endScroll(oy - oy0);
         if(ui_.button(id("opt.start"), startR, "Spiel starten", Icon::Play, Style::Primary, !maps_.empty()))
             start();
@@ -252,8 +232,10 @@ private:
         static const AI::Level levels[] = {AI::Level::Easy, AI::Level::Medium, AI::Level::Hard};
         // Order of the nation buttons
         static const Nation nations[] = {Nation::Romans, Nation::Vikings, Nation::Africans, Nation::Japanese};
+        const bool free = freeWorld(app_);
         NewGameSetup setup = makeSkirmishSetup(me.path, static_cast<unsigned>(ais_),
-                                               static_cast<unsigned>(std::time(nullptr)), levels[level_], nations[nation_]);
+                                               static_cast<unsigned>(std::time(nullptr)), levels[level_],
+                                               free ? Nation::Romans : nations[nation_], free);
         setup.ggs.startWares = static_cast<StartWares>(wares_);
         setup.ggs.objective = goal_ == 0 ? GameObjective::None :
                               goal_ == 1 ? GameObjective::Conquer3_4 : GameObjective::TotalDomination;
@@ -268,7 +250,7 @@ private:
 class CampaignScreen : public MenuScreen
 {
 public:
-    explicit CampaignScreen(App& app) : MenuScreen(app), campaigns_(loadCampaigns())
+    explicit CampaignScreen(App& app) : MenuScreen(app), campaigns_(loadCampaigns(app.paths().campaignDirs()))
     {
         sel_ = std::clamp(app.settings().getInt("campaign.selected", 0), 0,
                           std::max(0, static_cast<int>(campaigns_.size()) - 1));
@@ -286,7 +268,9 @@ public:
         screenTitle("Kampagne");
         if(campaigns_.empty())
         {
-            ui_.textWrapped(m, app_.dp(90), W - 2 * m, "Keine Kampagne gefunden (Karten der Gold Edition fehlen).",
+            ui_.textWrapped(m, app_.dp(90), W - 2 * m,
+                            freeWorld(app_) ? "Für " + app_.paths().freeName + " gibt es noch keine Kampagne." :
+                                              std::string("Keine Kampagne gefunden (Karten der Gold Edition fehlen)."),
                             app_.dp(16), ui_.theme.textDim, gfx::Align::Center);
             return;
         }
@@ -367,9 +351,10 @@ private:
     void start(const Campaign& c, size_t mission)
     {
         const Campaign campaign = c;
-        startGame(app_, [campaign, mission] {
-            return Session::newGame(
-              makeMissionSetup(campaign, mission, "Du", static_cast<unsigned>(std::time(nullptr))));
+        // The test mode plays reproducible games
+        const unsigned seed = app_.testMode() ? 1u : static_cast<unsigned>(std::time(nullptr));
+        startGame(app_, [campaign, mission, seed] {
+            return Session::newGame(makeMissionSetup(campaign, mission, "Du", seed));
         });
     }
     std::vector<Campaign> campaigns_;
@@ -418,6 +403,8 @@ public:
                 name = "Automatisch gesichert";
             else if(name == "quicksave")
                 name = "Schnellspeicher";
+            else if(name == "datasetswitch")
+                name = "Vor dem Wechsel der Spielwelt";
             else if(name.rfind("slot", 0) == 0)
                 name = "Platz " + name.substr(4);
             float tx = row.x + app_.dp(48);
@@ -432,6 +419,7 @@ public:
                 ui_.icon(Icon::Folder, row.x + app_.dp(24), row.y + row.h / 2, app_.dp(22), ui_.theme.accent);
             ui_.text(tx, row.y + app_.dp(8), name, app_.dp(16), ui_.theme.text, gfx::Align::Left, true);
             ui_.text(tx, row.y + app_.dp(30), saveDescription(files[i]), app_.dp(13), ui_.theme.textDim);
+            drawSaveBadge(app_, files[i], row.right() - app_.dp(10), row.y + app_.dp(8));
             ui_.tag(name, row);
             if(rowHit)
                 startLoaded(app_, files[i].string());
@@ -469,6 +457,7 @@ public:
         const Rect2 c = p.inset(app_.dp(18));
         float y = ui_.beginScroll(id("set.menu"), c);
         const float y0 = y;
+        y += drawDataSetSettings(c.x, y, c.w - app_.dp(6));
         y += drawAudioSettings(app_, c.x, y, c.w - app_.dp(6));
         y += drawGraphicsSettings(app_, c.x, y, c.w - app_.dp(6));
         y += drawRoadSettings(app_, c.x, y, c.w - app_.dp(6));
@@ -485,6 +474,57 @@ public:
     }
 
 private:
+    /// Game world: original data or free world, switched without a restart; returns the height used
+    float drawDataSetSettings(float x, float y, float w)
+    {
+        using DataSet = DataPaths::DataSet;
+        const auto& th = ui_.theme;
+        const DataPaths& p = app_.paths();
+        const float y0 = y;
+        ui_.text(x, y, "Spielwelt", app_.dp(th.type.small), th.textDim);
+        y += app_.dp(20);
+        const float gap = app_.dp(8), bw = (w - gap) / 2, bh = app_.dp(48);
+        const struct
+        {
+            DataSet set;
+            std::string label;
+        } options[] = {{DataSet::Original, "Gold Edition"}, {DataSet::Free, p.freeName + " (frei)"}};
+        for(int i = 0; i < 2; ++i)
+        {
+            const DataSet set = options[i].set;
+            const bool active = p.dataSet == set;
+            const Rect2 r{x + static_cast<float>(i) * (bw + gap), y, bw, bh};
+            if(ui_.button(id("data.set", static_cast<uint64_t>(i)), r, options[i].label, Icon::None,
+                          active ? Style::Primary : Style::Normal, active || p.has(set))
+               && !active)
+            {
+                App& app = app_;
+                app.post([&app, set] {
+                    if(!app.switchDataSet(set))
+                        app.notify("Die Spielwelt ließ sich nicht laden.");
+                });
+            }
+        }
+        y += bh + app_.dp(8);
+        std::string note;
+        if(!p.hasOriginalData())
+            note = "Die Daten der Gold Edition sind nicht eingerichtet. Du kannst sie jederzeit hinzufügen.";
+        else if(!p.hasFreeData())
+            note = "Die freie Spielwelt fehlt in dieser Installation.";
+        else
+            note = "Wechselt Grafik, Klänge und Karten sofort. Die Spielregeln bleiben gleich, Spielstände laufen in "
+                   "beiden Welten.";
+        y += ui_.textWrapped(x, y, w, note, app_.dp(th.type.caption), th.textFaint) + app_.dp(8);
+        if(!p.hasOriginalData())
+        {
+            if(ui_.button(id("data.setup"), {x, y, w, app_.dp(48)}, "Gold Edition einrichten", Icon::Folder))
+                app_.setScreen(createDataSetupScreen(app_, true));
+            y += app_.dp(56);
+        }
+        y += app_.dp(8);
+        return y - y0;
+    }
+
     float contentH_ = 0;
 };
 
@@ -629,8 +669,10 @@ public:
         if(ui_.button(id("mm.quit"), {col.x + (col.w - qw) / 2, y + app_.dp(2), qw, app_.dp(44)}, "Beenden", Icon::Exit,
                       Style::Flat))
             app_.quit();
-        ui_.text(app_.portrait() ? W / 2 : W * 0.3f, H - app_.dp(26), "Benötigt die Daten der Gold Edition · GPL",
-                 app_.dp(11), th.textFaint.withAlpha(e), gfx::Align::Center);
+        const std::string footer = freeWorld(app_) ? "Freie Spielwelt " + app_.paths().freeName + " (CC0) · GPL" :
+                                                     std::string("Benötigt die Daten der Gold Edition · GPL");
+        ui_.text(app_.portrait() ? W / 2 : W * 0.3f, H - app_.dp(26), footer, app_.dp(11), th.textFaint.withAlpha(e),
+                 gfx::Align::Center);
     }
     bool onBack() override
     {
@@ -643,6 +685,99 @@ private:
 };
 
 } // namespace
+
+bool freeWorld(const App& app)
+{
+    return app.paths().dataSet == DataPaths::DataSet::Free;
+}
+
+std::vector<MapEntry> scanMaps(const DataPaths& paths)
+{
+    std::vector<MapEntry> maps;
+    const std::vector<bfs::path> dirs = {paths.gameData / "DATA" / "MAPS4", paths.gameData / "DATA" / "MAPS3",
+                                         paths.gameData / "DATA" / "MAPS2", paths.gameData / "WORLDS",
+                                         paths.userData / "WORLDS"};
+    for(const auto& dir : dirs)
+    {
+        boost::system::error_code ec;
+        if(!bfs::is_directory(dir, ec))
+            continue;
+        std::vector<bfs::path> files;
+        for(const auto& e : bfs::directory_iterator(dir, ec))
+        {
+            std::string ext = e.path().extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), ::toupper);
+            if(ext == ".WLD" || ext == ".SWD")
+                files.push_back(e.path());
+        }
+        std::sort(files.begin(), files.end());
+        for(const auto& f : files)
+        {
+            libsiedler2::Archiv a;
+            if(libsiedler2::loader::loadMAP(f, a, true) != 0 || !a.get(0))
+                continue;
+            const auto* map = dynamic_cast<const libsiedler2::ArchivItem_Map*>(a.get(0));
+            if(!map)
+                continue;
+            const auto& h = map->getHeader();
+            MapEntry m;
+            m.path = f;
+            m.name = s25util::ansiToUTF8(h.getName());
+            m.w = h.getWidth();
+            m.h = h.getHeight();
+            m.players = h.getNumPlayers();
+            m.gfx = h.getGfxSet();
+            // The landscape graphics (green land, wasteland, winter) must exist in the game data in use
+            if(m.players < 1 || m.gfx > 2
+               || !bfs::is_regular_file(paths.gameData / "DATA" / ("MAP_" + std::to_string(m.gfx) + "_Z.LST"), ec))
+                continue;
+            maps.push_back(m);
+        }
+    }
+    return maps;
+}
+
+namespace {
+constexpr const char* saveInfoExt = ".ini";
+} // namespace
+
+void writeSaveInfo(const bfs::path& save, DataPaths::DataSet set)
+{
+    std::ofstream out((save.string() + saveInfoExt).c_str());
+    out << "dataset=" << DataPaths::dataSetKey(set) << "\nversion=" << WEILER_VERSION << "\n";
+}
+
+bool readSaveInfo(const bfs::path& save, DataPaths::DataSet& set)
+{
+    std::ifstream in((save.string() + saveInfoExt).c_str());
+    std::string line;
+    while(std::getline(in, line))
+    {
+        line.erase(line.find_last_not_of(" \t\r") + 1);
+        if(line == "dataset=free" || line == "dataset=original")
+        {
+            set = line == "dataset=free" ? DataPaths::DataSet::Free : DataPaths::DataSet::Original;
+            return true;
+        }
+    }
+    return false;
+}
+
+void drawSaveBadge(App& app, const bfs::path& save, float right, float top)
+{
+    // Only savegames of the other data set are marked (A6: loading never switches by itself)
+    DataPaths::DataSet set;
+    if(!readSaveInfo(save, set) || set == app.paths().dataSet)
+        return;
+    auto& ui = app.ui();
+    const auto& th = ui.theme;
+    const std::string label = set == DataPaths::DataSet::Free ? app.paths().freeName : "Gold Edition";
+    const float fs = app.dp(th.type.caption);
+    const float w = ui.textWidth(label, fs) + app.dp(16), h = app.dp(20);
+    const Rect2 r{right - w, top, w, h};
+    app.batch().roundRect(r, h / 2, th.accentSoft);
+    ui.text(r.x + r.w / 2, r.y + (h - fs * 1.3f) / 2, label, fs, th.accent, gfx::Align::Center);
+}
 
 namespace {
 std::string doneKey(const std::string& campaignId)

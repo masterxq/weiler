@@ -49,7 +49,8 @@ public:
     ~Audio() override;
     /// Open the default playback device
     bool init();
-    /// Mix into a 16 bit stereo WAV file instead of a device (tests)
+    /// Mix into a 16 bit stereo WAV file instead of a device (tests); every sound started is listed in
+    /// <path>.events (seconds, "effect" with a hash of the source samples and the volume, or "ui" with name and gain)
     bool initFile(const std::string& path);
     /// File mode: mix the given amount of time
     void pump(double seconds);
@@ -85,6 +86,7 @@ private:
     struct Sound
     {
         std::vector<float> samples; // stereo interleaved at the output rate
+        uint32_t tag = 0;           // FNV-1a hash of the source samples (event list of the WAV output)
     };
     struct Voice
     {
@@ -119,6 +121,7 @@ private:
     std::shared_ptr<Sound> ui_[static_cast<int>(UiSound::Count)];
     // WAV output (tests)
     FILE* wav_ = nullptr;
+    FILE* events_ = nullptr;
     size_t wavFrames_ = 0;
     double wavCarry_ = 0;
 };

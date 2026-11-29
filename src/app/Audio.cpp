@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <random>
 
 namespace weiler {
@@ -40,6 +41,18 @@ void writeWavHeader(FILE* f, size_t frames)
     std::fseek(f, 0, SEEK_END);
 }
 
+/// FNV-1a hash (identifies a loaded sound in the event list of the WAV output)
+uint32_t fnv1a(const Uint8* data, size_t len)
+{
+    uint32_t h = 2166136261u;
+    for(size_t i = 0; i < len; ++i)
+        h = (h ^ data[i]) * 16777619u;
+    return h;
+}
+
+const char* const UI_SOUND_NAMES[] = {"tap", "toggle", "open", "close", "build", "notify", "error"};
+static_assert(std::size(UI_SOUND_NAMES) == static_cast<size_t>(UiSound::Count));
+
 /// Soft limiter: linear up to 0.8, then smoothly towards 1
 float soft(float x)
 {
@@ -66,6 +79,8 @@ Audio::~Audio()
         writeWavHeader(wav_, wavFrames_);
         std::fclose(wav_);
     }
+    if(events_)
+        std::fclose(events_);
 }
 
 bool Audio::init()
@@ -93,6 +108,9 @@ bool Audio::initFile(const std::string& path)
     if(!wav_)
         return false;
     writeWavHeader(wav_, 0);
+    events_ = std::fopen((path + ".events").c_str(), "w");
+    if(events_)
+        std::fputs("# seconds\tkind\tsound\tvolume\n", events_);
     AUDIODRIVER.setBackend(this);
     return true;
 }
@@ -135,6 +153,7 @@ std::shared_ptr<void> Audio::loadSound(const std::vector<char>& data, const std:
     Uint32 len = 0;
     if(!SDL_LoadWAV_IO(io, true, &srcSpec, &buf, &len))
         return nullptr;
+    const uint32_t tag = events_ ? fnv1a(buf, len) : 0;
     Uint8* dst = nullptr;
     int dstLen = 0;
     const bool ok = SDL_ConvertAudioSamples(&srcSpec, buf, static_cast<int>(len), &spec_, &dst, &dstLen);
@@ -142,6 +161,7 @@ std::shared_ptr<void> Audio::loadSound(const std::vector<char>& data, const std:
     if(!ok)
         return nullptr;
     auto snd = std::make_shared<Sound>();
+    snd->tag = tag;
     snd->samples.assign(reinterpret_cast<float*>(dst), reinterpret_cast<float*>(dst) + dstLen / sizeof(float));
     SDL_free(dst);
     return snd;
@@ -168,13 +188,20 @@ int Audio::playEffect(const std::shared_ptr<void>& sound, uint8_t volume, bool l
 {
     if(!sound)
         return -1;
-    return addVoice(std::static_pointer_cast<Sound>(sound), volume / 255.f, loop, Bus::Effects);
+    auto snd = std::static_pointer_cast<Sound>(sound);
+    if(events_)
+        std::fprintf(events_, "%.4f\teffect\t%08x\t%u\n", static_cast<double>(wavFrames_) / RATE, snd->tag,
+                     static_cast<unsigned>(volume));
+    return addVoice(std::move(snd), volume / 255.f, loop, Bus::Effects);
 }
 
 void Audio::playUi(UiSound s, float gain)
 {
     if(!active())
         return;
+    if(events_)
+        std::fprintf(events_, "%.4f\tui\t%s\t%.3f\n", static_cast<double>(wavFrames_) / RATE,
+                     UI_SOUND_NAMES[static_cast<int>(s)], static_cast<double>(gain));
     addVoice(ui_[static_cast<int>(s)], gain, false, Bus::Ui);
 }
 

@@ -21,6 +21,7 @@ unsigned gQuickWarmupGF = 0;
 std::string gQuickLevel = "medium";
 std::string gQuickObjective = "none";
 bool gQuickAutoplay = false;
+bool gQuickReveal = false;
 std::string gQuickLoad;
 } // namespace weiler
 
@@ -42,6 +43,7 @@ int main(int argc, char** argv)
       "ai-level", po::value(&weiler::gQuickLevel), "AI strength for --map: easy, medium or hard")(
       "objective", po::value(&weiler::gQuickObjective), "Victory condition for --map: none, conquer (3/4 of the land) or all")(
       "autoplay", po::bool_switch(&weiler::gQuickAutoplay), "Let an AI play for the local player (during --warmup; whole game with --load)")(
+      "reveal", po::bool_switch(&weiler::gQuickReveal), "Whole map visible for --map (no fog of war)")(
       "cd-music", po::value(&cdImage), "Convert the audio tracks of a CD image (.ccd or .cue) to Ogg Vorbis and quit")(
       "cd-music-out", po::value(&cdOut), "Folder for the tracks of --cd-music (trackNN.ogg)");
     po::variables_map vm;

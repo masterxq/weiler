@@ -229,6 +229,7 @@ struct Hud::Impl
     MapPoint lastMessagePos;
     bool hasLastMessagePos = false;
     bool lastMessageFresh = false; // not yet visited with the home button
+    double lastNotifySound = -1e9; // app time of the last message sound (one sound for a burst of messages)
     unsigned jumpIndex = 0;
     int msgBadge = 0;
     bool roadFromDrag = false;
@@ -264,6 +265,11 @@ struct Hud::Impl
     MapPoint pendingConnect = MapPoint::invalid();
     double pendingConnectTime = 0;
     bool extendRoadTo(MapPoint pt);
+    /// The planned road ends at pt: an own flag there, or an own road without flag (the road is split by a flag set
+    /// at its end when the new road is built)
+    bool roadEndsAt(MapPoint pt) const;
+    /// Own road without flag at pt (built roads only, not the planned one)
+    bool ownRoadAt(MapPoint pt) const;
     void truncateRoadAt(MapPoint pt);
     /// Build the planned road; withFlags: flags on every second node along it
     void buildRoad(bool withFlags = false);

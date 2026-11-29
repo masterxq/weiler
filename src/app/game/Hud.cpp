@@ -300,8 +300,7 @@ void Hud::Impl::onTap(float x, float y)
         }
         if(extendRoadTo(pt))
         {
-            const noBase* obj = world().getNO(road.point);
-            if(obj && obj->getType() == NodalObjectType::Flag && app.settings().getInt("road.dragbuild", 2) >= 1)
+            if(roadEndsAt(road.point) && app.settings().getInt("road.dragbuild", 2) >= 1)
                 buildRoad();
         } else
         {
@@ -314,18 +313,49 @@ void Hud::Impl::onTap(float x, float y)
     // A ship next to a building (docked at a harbor) only wins when the building itself was not tapped
     if(!isBuildingObj(world().getNO(pt)) && tapShip(pt))
         return;
-    // Buildings are tall: if the tapped node has no building, look at the nodes below for one. A flag tapped
-    // exactly wins over the roof of the building below it.
+    // Buildings are tall and cover the nodes behind them. A tap on a node that offers something (flag, room to
+    // build, own road) belongs to the node unless it lies clearly below it (on the building in front); only the
+    // lower part of a building picture is its touch area there. A node that offers nothing passes the tap to a
+    // building one or two rows below whose picture covers it.
     const noBase* tapped = world().getNO(pt);
     if(!isBuildingObj(tapped) && !(tapped && tapped->getType() == NodalObjectType::Flag))
     {
-        for(Direction d1 : {Direction::SouthWest, Direction::SouthEast})
+        const bool ownRoad = gwv.isOnRoad(pt) && world().getNode(pt).owner == me + 1;
+        const bool nodeOffers =
+          gwv.getVisibility(pt) == Visibility::Visible && (gwv.getBQ(pt) != BuildingQuality::Nothing || ownRoad);
+        const PointF sp = view.worldToScreen(view.worldPosNear(pt));
+        const bool belowNode = (y - sp.y) / view.cam.zoom > TR_H * 0.3f;
+        auto buildingAt = [&](MapPoint p) {
+            return isBuildingObj(world().getNO(p)) && gwv.getVisibility(p) == Visibility::Visible;
+        };
+        bool found = false;
+        if(!nodeOffers || belowNode)
         {
-            const MapPoint p1 = world().getNeighbour(pt, d1);
-            if(isBuildingObj(world().getNO(p1)) && gwv.getVisibility(p1) == Visibility::Visible)
+            for(Direction d1 : {Direction::SouthWest, Direction::SouthEast})
             {
-                pt = p1;
-                break;
+                const MapPoint p1 = world().getNeighbour(pt, d1);
+                if(buildingAt(p1))
+                {
+                    pt = p1;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if(!found && !nodeOffers)
+        {
+            // Two rows below (towers, fortresses)
+            const MapPoint sw = world().getNeighbour(pt, Direction::SouthWest);
+            const MapPoint se = world().getNeighbour(pt, Direction::SouthEast);
+            for(const MapPoint p2 : {world().getNeighbour(sw, Direction::SouthEast),
+                                     world().getNeighbour(sw, Direction::SouthWest),
+                                     world().getNeighbour(se, Direction::SouthEast)})
+            {
+                if(buildingAt(p2))
+                {
+                    pt = p2;
+                    break;
+                }
             }
         }
     }
@@ -409,12 +439,12 @@ void Hud::Impl::onLongPress(float x, float y)
     else if(obj && obj->getType() == NodalObjectType::Tree)
         info = "Baum";
     else if(obj && obj->getType() == NodalObjectType::Granite)
-        info = "Granit";
+        info = themeText(ThemeText::Granite);
     else
         info = "Gelände";
     const BuildingQuality bq = gwv.getBQ(pt);
-    static const char* bqNames[] = {"nicht bebaubar", "Flagge", "kleines Gebäude", "mittleres Gebäude",
-                                    "großes Gebäude", "Mine",   "Hafen"};
+    const char* const bqNames[] = {"nicht bebaubar", "Flagge", "kleines Gebäude", "mittleres Gebäude",
+                                   "großes Gebäude", themeText(ThemeText::MineSite), "Hafen"};
     info += " · " + std::string(bqNames[std::min<size_t>(static_cast<size_t>(bq), 6)]);
     if(node.owner)
         info += " · Gebiet von " + world().getPlayer(node.owner - 1).name;
@@ -440,8 +470,8 @@ void Hud::Impl::openRingAt(MapPoint pt)
             nearWater |= world().isWaterPoint(world().getNeighbour(pt, dir));
         if(nearWater)
             ring.items.push_back({RingItem::Kind::WaterRoad, BuildingType::Headquarters, "Wasserweg"});
-        ring.items.push_back({RingItem::Kind::Geologist, BuildingType::Headquarters, "Geologe"});
-        ring.items.push_back({RingItem::Kind::Scout, BuildingType::Headquarters, "Späher"});
+        ring.items.push_back({RingItem::Kind::Geologist, BuildingType::Headquarters, jobName(Job::Geologist)});
+        ring.items.push_back({RingItem::Kind::Scout, BuildingType::Headquarters, jobName(Job::Scout)});
         ring.items.push_back({RingItem::Kind::DestroyFlag, BuildingType::Headquarters, "Abreißen"});
     } else
     {
@@ -565,11 +595,11 @@ void Hud::Impl::activateRingItem(const RingItem& item)
             if(!hasRoad)
                 toast("Die Flagge braucht zuerst eine Straße zum Lager");
             else if(inv[job] == 0 && inv[tool] == 0)
-                toast(std::string(geo ? "Kein Geologe und kein Hammer" : "Kein Späher und kein Bogen") + " im Lager");
+                toast(std::string("Kein ") + jobName(job) + " und kein " + wareName(tool) + " im Lager");
             else
             {
                 s.CallSpecialist(pt, job);
-                toast(geo ? "Ein Geologe ist unterwegs" : "Ein Späher ist unterwegs");
+                toast(std::string("Ein ") + jobName(job) + " ist unterwegs");
             }
             break;
         }
@@ -617,23 +647,38 @@ bool Hud::Impl::startRoad(MapPoint flag, bool water)
     return true;
 }
 
+bool Hud::Impl::ownRoadAt(MapPoint pt) const
+{
+    const noBase* obj = world().getNO(pt);
+    if(obj && obj->getType() == NodalObjectType::Flag)
+        return false;
+    // The world (not the viewer) knows only built roads
+    return world().isOnRoad(pt) && world().getNode(pt).owner == game.localPlayer() + 1;
+}
+
+bool Hud::Impl::roadEndsAt(MapPoint pt) const
+{
+    const noBase* obj = world().getNO(pt);
+    if(obj && obj->getType() == NodalObjectType::Flag)
+        return static_cast<const noFlag*>(obj)->getPlayer() == game.localPlayer();
+    return ownRoadAt(pt);
+}
+
 bool Hud::Impl::extendRoadTo(MapPoint pt)
 {
     auto& gwv = game.viewer();
     if(!gwv.isPlayerTerritory(pt) && !road.water)
         return false;
-    // A road ends at the first flag it reaches
-    if(road.point != road.start)
-    {
-        const noBase* endObj = world().getNO(road.point);
-        if(endObj && endObj->getType() == NodalObjectType::Flag)
-            return false;
-    }
-    // The path finder does not check the goal node itself
+    // A road ends at the first flag or road it reaches
+    if(road.point != road.start && roadEndsAt(road.point))
+        return false;
+    // The path finder does not check the goal node itself. Goals besides free nodes: an own flag, or an own road
+    // where a flag fits (it is set there when the road is built and splits the old road)
     const noBase* obj = world().getNO(pt);
     const bool ownFlag = obj && obj->getType() == NodalObjectType::Flag
                          && static_cast<const noFlag*>(obj)->getPlayer() == game.localPlayer();
-    if(!ownFlag && !gwv.isRoadAvailable(road.water, pt))
+    const bool joinRoad = ownRoadAt(pt) && gwv.getBQ(pt) != BuildingQuality::Nothing;
+    if(!ownFlag && !joinRoad && !gwv.isRoadAvailable(road.water, pt))
         return false;
     std::vector<Direction> path = findPathForRoad(gwv, road.point, pt, road.water, 100);
     if(path.empty())
@@ -1301,7 +1346,12 @@ void Hud::Impl::checkMessages()
     box->observeNewMsg([this](const PostMsg& msg, unsigned) {
         const bool hasPos = msg.getPos().isValid();
         toast(msg.getText(), hasPos, msg.getPos());
-        app.audio().playUi(UiSound::Notify, 0.8f);
+        // Many messages in one moment (fast forward, high game speed) ring once instead of piling up
+        if(app.time() - lastNotifySound >= 0.4)
+        {
+            app.audio().playUi(UiSound::Notify);
+            lastNotifySound = app.time();
+        }
         if(hasPos)
         {
             lastMessagePos = msg.getPos();
@@ -1591,8 +1641,8 @@ void Hud::onPointer(const PointerEvent& ev)
                     // end), as far as the setting road.dragbuild wants it (0 never, 1 on flags, 2 also on free
                     // places); otherwise it stays open for more
                     const int buildMode = s.app.settings().getInt("road.dragbuild", 2);
-                    const noBase* obj = s.world().getNO(s.road.point);
-                    const bool endFlag = obj && obj->getType() == NodalObjectType::Flag;
+                    // Ends on a flag or on an existing road (a flag is set there): like a flag
+                    const bool endFlag = s.roadEndsAt(s.road.point);
                     const bool freeEnd = !endFlag && s.road.route.size() >= 2
                                          && s.game.viewer().getBQ(s.road.point) != BuildingQuality::Nothing;
                     if((endFlag && buildMode >= 1) || (freeEnd && buildMode >= 2))

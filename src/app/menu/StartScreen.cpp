@@ -20,11 +20,13 @@ extern unsigned gQuickAIs;
 extern unsigned gQuickSeed;
 extern unsigned gQuickWarmupGF;
 extern bool gQuickAutoplay;
+extern bool gQuickReveal;
 extern std::string gQuickLoad;
 extern std::string gQuickLevel;
 extern std::string gQuickObjective;
 
-NewGameSetup makeSkirmishSetup(const bfs::path& map, unsigned numAIs, unsigned seed, AI::Level level, Nation nation)
+NewGameSetup makeSkirmishSetup(const bfs::path& map, unsigned numAIs, unsigned seed, AI::Level level, Nation nation,
+                               bool sameNation)
 {
     NewGameSetup setup;
     setup.map = map;
@@ -42,7 +44,7 @@ NewGameSetup makeSkirmishSetup(const bfs::path& map, unsigned numAIs, unsigned s
         pi.ps = PlayerState::AI;
         pi.aiInfo = AI::Info(AI::Type::Default, level);
         pi.name = "KI " + std::to_string(i + 1);
-        pi.nation = Nation((i + 1) % 4);
+        pi.nation = sameNation ? nation : Nation((i + 1) % 4);
         pi.color = PLAYER_COLORS[(i + 1) % PLAYER_COLORS.size()];
         pi.team = Team::None;
         setup.players.push_back(pi);
@@ -55,7 +57,7 @@ std::unique_ptr<Screen> createStartScreen(App& app)
 {
     if(!app.paths().hasGameData())
         return createDataSetupScreen(app);
-    app.paths().apply();
+    app.paths().applyGameData();
     if(!ensureStartFilesLoaded())
         return createDataSetupScreen(app);
     try
@@ -76,10 +78,12 @@ std::unique_ptr<Screen> createStartScreen(App& app)
                                                    gQuickLevel == "easy" ? AI::Level::Easy :
                                                    gQuickLevel == "hard" ? AI::Level::Hard :
                                                                            AI::Level::Medium,
-                                                   Nation::Romans);
+                                                   Nation::Romans, freeWorld(app));
             setup.ggs.objective = gQuickObjective == "conquer" ? GameObjective::Conquer3_4 :
                                   gQuickObjective == "all"     ? GameObjective::TotalDomination :
                                                                  GameObjective::None;
+            if(gQuickReveal)
+                setup.ggs.exploration = Exploration::Disabled;
             auto session = Session::newGame(setup);
             if(gQuickAutoplay)
                 session->toggleLocalAI();

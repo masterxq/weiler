@@ -89,6 +89,28 @@ std::string savePath(const std::string& name)
 {
     return (RTTRCONFIG.expandPath(s25::folders::save) / (name + ".sav")).string();
 }
+
+/// Can the boatwright of this boatyard build ships? Same rule as nofShipWright: a ship of the player in reach, or a
+/// free coastal node of a sea with harbor spots on own land without roads within 8 nodes of the flag (the walking
+/// distance is not checked)
+bool shipSiteInReach(const GameWorldBase& w, const nobShipYard& yard)
+{
+    const MapPoint flag = w.getNeighbour(yard.getPos(), Direction::SouthEast);
+    for(const MapPoint pt : w.getPointsInRadius(flag, 8))
+    {
+        const noBase* obj = w.getNO(pt);
+        if(obj->getGOT() == GO_Type::Shipbuildingsite)
+            return true;
+        if(obj->getType() != NodalObjectType::Environment && obj->getType() != NodalObjectType::Nothing)
+            continue;
+        bool road = false;
+        for(const auto dir : helpers::EnumRange<Direction>{})
+            road |= w.getPointRoad(pt, dir) != PointRoad::None;
+        if(!road && w.getNode(pt).owner == yard.getPlayer() + 1 && w.isCoastalPointToSeaWithHarbor(pt))
+            return true;
+    }
+    return false;
+}
 } // namespace
 
 Rect2 Hud::Impl::sheetHeader(const Rect2& r, const std::string& title, Icon ic)
@@ -315,6 +337,17 @@ void Hud::Impl::sheetGameMenu(const Rect2& r)
         openSheet(SheetKind::Help, MapPoint::invalid(), true);
     if(!missionText.empty() && ui.button(id("gm.mission"), g.next(), "Auftrag", Icon::Info, Style::Tile))
         openSheet(SheetKind::Mission, MapPoint::invalid(), true);
+    // Other game world (original data or free world), only when both exist: the game continues there
+    const DataPaths& paths = app.paths();
+    const auto other =
+      paths.dataSet == DataPaths::DataSet::Free ? DataPaths::DataSet::Original : DataPaths::DataSet::Free;
+    if(paths.has(other) && ui.button(id("gm.world"), g.next(), "Spielwelt", Icon::Map, Style::Tile))
+    {
+        const std::string name =
+          other == DataPaths::DataSet::Free ? "freien Spielwelt " + paths.freeName : std::string("Gold Edition");
+        confirm("Zur " + name + " wechseln? Die Partie wird gespeichert und dort fortgesetzt.",
+                [this, other] { game.switchDataSet(other); });
+    }
     if(ui.button(id("gm.quit"), g.next(), "Hauptmenü", Icon::Exit, Style::Tile))
     {
         confirm("Partie verlassen? Der Stand wird als Autosave gesichert.", [this] {
@@ -475,9 +508,9 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
         line("Fortschritt " + std::to_string(prog) + " %", ui.theme.text);
         bar(static_cast<float>(prog) / 100.f, ui.theme.accent);
         const BuildingCost cost = BUILDING_COSTS[bt];
-        line("Bretter " + std::to_string(site->getUsedBoards() + site->getBoards()) + "/" + std::to_string(cost.boards)
-               + " · Steine " + std::to_string(site->getUsedStones() + site->getStones()) + "/"
-               + std::to_string(cost.stones),
+        line(std::string(wareName(GoodType::Boards)) + " " + std::to_string(site->getUsedBoards() + site->getBoards())
+               + "/" + std::to_string(cost.boards) + " · " + wareName(GoodType::Stones) + " "
+               + std::to_string(site->getUsedStones() + site->getStones()) + "/" + std::to_string(cost.stones),
              ui.theme.textDim);
     } else if(const auto* usual = dynamic_cast<const nobUsual*>(obj))
     {
@@ -511,6 +544,14 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
             if(ui.segmented(id("bld.yard"), {c.x, by, c.w, app.dp(44)}, {"Boote", "Schiffe"}, mode))
                 s.SetShipYardMode(sheetPt, mode == 1);
             by += app.dp(52);
+            if(mode == 1 && !shipSiteInReach(world(), *yard))
+            {
+                by += ui.textWrapped(c.x, by, c.w,
+                                     "Keine freie Küste in Reichweite: Schiffe entstehen am Ufer eines Meeres mit "
+                                     "Hafenplätzen, höchstens 8 Schritte von der Flagge der Werft.",
+                                     app.dp(14), ui.theme.danger)
+                      + app.dp(8);
+            }
         }
     } else if(const auto* mil = dynamic_cast<const nobMilitary*>(obj))
     {
@@ -521,7 +562,7 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
                                                                                     "Grenze";
         line("Soldaten " + std::to_string(mil->getNumTroops()) + " / " + std::to_string(mil->getMaxTroopsCt()),
              ui.theme.text);
-        line(std::string(zone) + " · Gold " + std::to_string(mil->getNumCoins()) + "/"
+        line(std::string(zone) + " · " + themeText(ThemeText::Coins) + " " + std::to_string(mil->getNumCoins()) + "/"
                + std::to_string(mil->getMaxCoinCt()),
              ui.theme.textDim);
         // The soldiers inside, weakest first (the picture shows the rank)
@@ -539,10 +580,28 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
             line("Noch keine Soldaten", ui.theme.textDim);
         else
             y += fsz + app.dp(6);
+        // Upgrade to the next size (as in "Die nächste Generation"): progress while it is built
+        BuildingType nextBt = bt;
+        const bool hasNext = nobMilitary::getUpgradeTarget(bt, nextBt);
+        if(mil->isUpgrading() && hasNext)
+        {
+            const unsigned prog = mil->getUpgradeProgress();
+            const BuildingCost cost = BUILDING_COSTS[nextBt];
+            std::string head = "Ausbau zu " + std::string(buildingName(nextBt)) + " · " + std::to_string(prog) + " %";
+            if(ui.textWidth(head, fs) > tw)
+                head = "Ausbau · " + std::to_string(prog) + " %";
+            line(head, ui.theme.text);
+            bar(static_cast<float>(prog) / 100.f, ui.theme.accent);
+            line(std::string(wareName(GoodType::Boards)) + " " + std::to_string(mil->getUpgradeBoards()) + "/"
+                   + std::to_string(cost.boards) + " · " + wareName(GoodType::Stones) + " "
+                   + std::to_string(mil->getUpgradeStones()) + "/" + std::to_string(cost.stones),
+                 ui.theme.textDim);
+        }
         by = std::max(y, c.y + picW) + app.dp(10);
         // Promotion: soldiers train with gold coins
         bool gold = !mil->isGoldDisabled();
-        if(ui.toggle(id("bld.gold"), {c.x, by, c.w, bh}, gold, "Gold zur Beförderung"))
+        if(ui.toggle(id("bld.gold"), {c.x, by, c.w, bh}, gold,
+                     std::string(themeText(ThemeText::Coins)) + " zur Beförderung"))
             s.SetCoinsAllowed(sheetPt, gold);
         by += bh + app.dp(10);
         // Troop limit per rank: + above, - below the number
@@ -581,6 +640,28 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
             toast("Soldaten gehen heim, neue sind bestellt");
         }
         by += bh + app.dp(8);
+        // Upgrade: the full costs of the next size; it needs room for that size (its own place counts as free)
+        if(hasNext && !mil->isUpgrading())
+        {
+            const BuildingCost cost = BUILDING_COSTS[nextBt];
+            const std::string nextName = buildingName(nextBt);
+            const std::string costText = std::to_string(cost.boards) + " " + wareName(GoodType::Boards) + ", "
+                                         + std::to_string(cost.stones) + " " + wareName(GoodType::Stones);
+            const bool room = mil->hasRoomForUpgrade();
+            if(ui.button(id("mil.upgrade"), {c.x, by, c.w, bh}, "Ausbauen zu " + nextName, Icon::Up, Style::Normal,
+                         mil->canUpgrade()))
+            {
+                const MapPoint pt = sheetPt;
+                confirm(std::string(buildingName(bt)) + " zu " + nextName + " ausbauen? Kosten: " + costText + ".",
+                        [this, pt] { game.session().UpgradeMilitary(pt); });
+            }
+            by += bh + app.dp(4);
+            by += ui.textWrapped(c.x, by, c.w,
+                                 room ? "Kosten: " + costText + ". Die Soldaten bleiben drin." :
+                                        "Zu wenig Platz für " + nextName + ".",
+                                 app.dp(13), room ? ui.theme.textDim : ui.theme.danger)
+                  + app.dp(10);
+        }
     }
     {
         const Rect2 dr{c.x, std::min(by, c.bottom() - bh), c.w, bh};
@@ -787,8 +868,8 @@ void Hud::Impl::sheetMessages(const Rect2& r)
         top += ui.textWrapped(c.x, c.y, c.w, "Ziel: " + goal, app.dp(14), ui.theme.accent) + app.dp(8);
     }
     // Filter by category as in the original post office
-    ui.segmented(id("msg.filter"), {c.x, top, c.w, app.dp(40)}, {"Alle", "Militär", "Wirtschaft", "Geologe"},
-                 msgFilter);
+    ui.segmented(id("msg.filter"), {c.x, top, c.w, app.dp(40)},
+                 {"Alle", "Militär", "Wirtschaft", jobName(Job::Geologist)}, msgFilter);
     top += app.dp(50);
     auto shown = [this](const PostMsg& m) {
         switch(msgFilter)
@@ -884,6 +965,8 @@ void Hud::Impl::sheetSaveLoad(const Rect2& r, bool save)
             ui.icon(save ? Icon::Save : Icon::Folder, row.x + app.dp(26), row.y + row.h / 2, app.dp(22), ui.theme.accent);
         ui.text(tx, row.y + app.dp(8), slots[i].second, app.dp(16), ui.theme.text, gfx::Align::Left, true);
         ui.text(tx, row.y + app.dp(29), exists ? saveDescription(path) : "leer", app.dp(13), ui.theme.textDim);
+        if(exists)
+            drawSaveBadge(app, path, row.right() - app.dp(10), row.y + app.dp(8));
         ui.tag(slots[i].second, row);
         if(rowHit)
         {
@@ -1079,7 +1162,7 @@ void Hud::Impl::sheetShip(const Rect2& r)
         closeSheet();
         return;
     }
-    const Rect2 c = sheetHeader(r, "Schiff " + ship->getName(), Icon::Ship);
+    const Rect2 c = sheetHeader(r, "Schiff " + shipName(ship->getName()), Icon::Ship);
     float y = c.y;
     std::string state = "Wartet im Hafen";
     if(ship->isWaitingForExpeditionInstructions())
@@ -1155,7 +1238,8 @@ void Hud::Impl::sheetHelp(const Rect2& r)
     const Rect2 view{c.x, c.y, c.w, c.h - app.dp(64)};
     float y = ui.beginScroll(id("help.scroll"), view);
     const float y0 = y;
-    static const char* items[][2] = {
+    // Not static: the themed texts change with the game world
+    const char* const items[][2] = {
       {"Verschieben", "Ein Finger ziehen (mit Schwung). Maus: linke Taste ziehen."},
       {"Zoomen", "Zwei Finger auseinander/zusammen, Doppeltipp vergrößert. Maus: Rad."},
       {"Zurück", "Tipp mit zwei Fingern, Rechtsklick oder Esc schließt Menüs und bricht Aktionen ab."},
@@ -1167,17 +1251,15 @@ void Hud::Impl::sheetHelp(const Rect2& r)
                   "verbindet „Verbinden“ eine Flagge auf kürzestem Weg."},
       {"Karte", "Antippen springt, Finger halten und ziehen führt die Ansicht mit. Darunter Ebenen ein- und "
                 "ausblenden und die kleine Karte unten links einschalten."},
-      {"Bauplätze", "Dreieck: kleines Gebäude, Haus mit Schornstein: mittleres, Burg: großes, Hacke: Mine."},
+      {"Bauplätze", themeText(ThemeText::HelpBuildSites)},
       {"Lager", "Alle Waren auf einen Blick. Eine Ware antippen: Einlagern, Auslagern oder Stopp. Leute gehen "
                 "nur hinaus, wenn ein anderes Lager sie aufnimmt."},
       {"Angriff", "Feindliches Militärgebäude antippen, Anzahl der Soldaten wählen, Angreifen."},
       {"Schiffe", "Eigenes Schiff antippen: Expeditionen steuern, Kolonie gründen."},
       {"Gebäude", "Antippen öffnet Details: Produktion, Soldaten, Lager, Abriss."},
-      {"Meldungen", "Eine Meldung antippen springt zum Ort. Der Haus-Knopf springt zuerst zur neuesten Meldung, "
-                    "dann reihum zu Hauptquartier und Lagerhäusern. Im Postbuch filtern und löschen."},
+      {"Meldungen", themeText(ThemeText::HelpMessages)},
       {"Infos", "Lange drücken zeigt, was an einer Stelle ist."},
-      {"Tastatur", "Leertaste Pause, +/- Tempo, F5/F9 Schnellspeichern/-laden, B Bauplätze, M Karte, "
-                   "H Hauptquartier, N Nachrichten, P Gebäudenamen."},
+      {"Tastatur", themeText(ThemeText::HelpKeys)},
     };
     for(const auto& it : items)
     {

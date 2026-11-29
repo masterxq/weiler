@@ -39,6 +39,9 @@ public:
     /// buildings, trees, ...), map objects, work animations and ships. Forgets the sprites of an earlier game.
     void preloadGameSprites();
 
+    /// Forget all sprites (the game data changes); the texture array is kept and overwritten
+    void clear() { reset(); }
+
     /// Upload the sprites that were requested during the last frame (call before drawing)
     void beginFrame();
 

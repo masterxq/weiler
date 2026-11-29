@@ -9,7 +9,9 @@
 #include "CdImport.h"
 #include "Audio.h"
 #include "Loader.h"
+#include "Names.h"
 #include "Settings.h"
+#include "game/GameScreen.h"
 #include "TestScript.h"
 #include "menu/Menus.h"
 #include "ViewState.h"
@@ -128,13 +130,10 @@ void App::updateSize()
 int App::run()
 {
     // Texts of the core (post messages, missions) in German
-    if(!paths_.langDir.empty())
-    {
-        mygettext::setlocale(LC_ALL, "de");
-        mygettext::bind_textdomain_codeset("rttr", "UTF-8");
-        mygettext::bindtextdomain("rttr", paths_.langDir.string().c_str());
-        mygettext::textdomain("rttr");
-    }
+    mygettext::setlocale(LC_ALL, "de");
+    mygettext::bind_textdomain_codeset("rttr", "UTF-8");
+    applyLanguage();
+    mygettext::textdomain("rttr");
     if(!initVideo())
         return 1;
     batch_.init();
@@ -164,13 +163,19 @@ int App::run()
     else if(const char* wav = std::getenv("WEILER_AUDIO_WAV"))
         audio_->initFile(wav);
     settings_ = std::make_unique<Settings>(paths_.userData / "settings.ini");
-    // Now with the folder of the game data chosen earlier; one that holds no game data any more is forgotten
-    paths_ = DataPaths::detect(opts_.dataDir, settings_->get("data.path"));
+    // Now with the folder of the game data chosen earlier (one that holds no game data any more is forgotten) and
+    // the data set chosen earlier (original data or free world)
+    paths_ = DataPaths::detect(opts_.dataDir, settings_->get("data.path"), settings_->get("data.set"));
     if(paths_.remembered == DataPaths::Remembered::Invalid)
     {
         settings_->set("data.path", "");
         settings_->save();
     }
+    paths_.apply();
+    applyLanguage();
+    applyNameTheme();
+    std::cout << "Game data: " << paths_.gameData.string()
+              << (paths_.dataSet == DataPaths::DataSet::Free ? " (free world)" : "") << std::endl;
     audio_->setVolume(Bus::Effects, settings_->getFloat("volume.effects", 0.8f));
     audio_->setVolume(Bus::Music, settings_->getFloat("volume.music", 0.6f));
     audio_->setVolume(Bus::Ui, settings_->getFloat("volume.ui", 0.6f));
@@ -462,14 +467,74 @@ bfs::path App::cdMusicDir() const
 
 void App::setGameData(const bfs::path& dir, bool remember)
 {
-    paths_.gameData = dir;
+    paths_.originalData = dir;
     paths_.source = DataPaths::Source::Chosen;
+    if(paths_.dataSet == DataPaths::DataSet::Original)
+        paths_.gameData = dir;
+    settings_->set("data.set", DataPaths::dataSetKey(DataPaths::DataSet::Original));
     if(remember)
     {
         paths_.rememberedData = dir;
         paths_.remembered = DataPaths::Remembered::Ok;
         settings_->set("data.path", dir.string());
+    }
+    settings_->save();
+}
+
+bool App::switchDataSet(DataPaths::DataSet set)
+{
+    if(!paths_.has(set))
+        return false;
+    const DataPaths previous = paths_;
+    paths_.selectDataSet(set);
+    settings_->set("data.set", DataPaths::dataSetKey(set));
+    settings_->save();
+    // Nothing of the other data set may stay in use: the menu background (a game of its own) goes, the sprite atlas
+    // forgets all sprites (the loader replaces every archive whose path changes; the game archives follow when the
+    // next game is loaded, together with the loader caches), effects still playing stop
+    releaseMenuBackdrop();
+    atlas_->clear();
+    audio_->stopAll();
+    paths_.applyGameData();
+    if(!ensureStartFilesLoaded())
+    {
+        std::cerr << "Could not load the game data in " << paths_.gameData.string() << std::endl;
+        paths_ = previous;
+        settings_->set("data.set", DataPaths::dataSetKey(paths_.dataSet));
         settings_->save();
+        paths_.applyGameData();
+        ensureStartFilesLoaded();
+        return false;
+    }
+    applyLanguage();
+    applyNameTheme();
+    std::cout << "Game data: " << paths_.gameData.string()
+              << (paths_.dataSet == DataPaths::DataSet::Free ? " (free world)" : "") << std::endl;
+    return true;
+}
+
+void App::applyLanguage()
+{
+    // mygettext drops the loaded catalog when the folder of the active domain changes and reads the new one on the
+    // next lookup
+    if(paths_.langDir.empty() || paths_.langDir == boundLangDir_)
+        return;
+    mygettext::bindtextdomain("rttr", paths_.langDir.string().c_str());
+    boundLangDir_ = paths_.langDir;
+}
+
+void App::applyNameTheme()
+{
+    // Pointers from buildingName() etc. become invalid here: nothing keeps them across a change of the data set
+    const bfs::path file = paths_.nameThemeFile();
+    std::string error;
+    if(file.empty())
+        resetNameTheme();
+    else if(!setNameTheme(file, &error))
+    {
+        std::cerr << "Names of the game world not usable, the names of the original data are shown: " << error
+                  << std::endl;
+        resetNameTheme();
     }
 }
 

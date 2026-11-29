@@ -59,8 +59,10 @@ void Hud::Impl::sheetStats(const Rect2& r)
     auto& b = app.batch();
     if(sheetTab == 0)
     {
-        static const std::vector<std::string> types = {"Land", "Gebäude", "Einwohner", "Militär", "Gold", "Produktivität"};
-        static const std::vector<std::string> types1(types.begin(), types.begin() + 3), types2(types.begin() + 3, types.end());
+        // Gold: the minted coins (named after the game world)
+        const std::vector<std::string> types = {"Land", "Gebäude", "Einwohner", "Militär",
+                                                themeText(ThemeText::Coins), "Produktivität"};
+        const std::vector<std::string> types1(types.begin(), types.begin() + 3), types2(types.begin() + 3, types.end());
         static const StatisticType typeIds[] = {StatisticType::Country,  StatisticType::Buildings,
                                                 StatisticType::Inhabitants, StatisticType::Military,
                                                 StatisticType::Gold,     StatisticType::Productivity};
@@ -128,17 +130,19 @@ void Hud::Impl::sheetStats(const Rect2& r)
     } else if(sheetTab == 1)
     {
         // Ware statistics as in the original: produced amounts of 14 groups over time, several at once
+        // Groups of single wares carry the name of the ware (it changes with the game world)
         struct Group
         {
             GoodType icon;
-            const char* name;
+            const char* group; // nullptr: the ware itself
+            std::string name() const { return group ? group : wareName(icon); }
         };
         static const Group groups[NUM_STAT_MERCHANDISE_TYPES] = {
-          {GoodType::Wood, "Holz"},      {GoodType::Boards, "Bretter"}, {GoodType::Stones, "Steine"},
-          {GoodType::Bread, "Nahrung"},  {GoodType::Water, "Wasser"},   {GoodType::Beer, "Bier"},
-          {GoodType::Coal, "Kohle"},     {GoodType::IronOre, "Eisenerz"}, {GoodType::Gold, "Gold"},
-          {GoodType::Iron, "Eisen"},     {GoodType::Coins, "Münzen"},   {GoodType::Hammer, "Werkzeuge"},
-          {GoodType::Sword, "Waffen"},   {GoodType::Boat, "Boote"}};
+          {GoodType::Wood, nullptr},   {GoodType::Boards, nullptr},  {GoodType::Stones, nullptr},
+          {GoodType::Bread, "Nahrung"}, {GoodType::Water, nullptr},  {GoodType::Beer, nullptr},
+          {GoodType::Coal, nullptr},   {GoodType::IronOre, nullptr}, {GoodType::Gold, nullptr},
+          {GoodType::Iron, nullptr},   {GoodType::Coins, nullptr},   {GoodType::Hammer, "Werkzeuge"},
+          {GoodType::Sword, "Waffen"}, {GoodType::Boat, "Boote"}};
         static const uint32_t colors[NUM_STAT_MERCHANDISE_TYPES] = {
           0xE8A33C, 0xC9783E, 0xA9A9A9, 0x7FC97F, 0x5DADE2, 0xF4D03F, 0x8E9EB8,
           0xB9770E, 0xFFD700, 0xD5DBDB, 0xF39C12, 0xAF7AC5, 0xE74C3C, 0x48C9B0};
@@ -161,7 +165,7 @@ void Hud::Impl::sheetStats(const Rect2& r)
             const float is = std::min(chip.w, chip.h) - app.dp(12);
             ui.sprite(src(LOADER.getWareTex(groups[g].icon)), {chip.x + (chip.w - is) / 2, chip.y + app.dp(4), is, is}, 0,
                       on ? 1.f : 0.55f);
-            ui.tag(groups[g].name, chip);
+            ui.tag(groups[g].name(), chip);
             if(ui.area(id("stats.ware", g), chip))
                 statsWares ^= 1u << g;
         }
@@ -189,7 +193,7 @@ void Hud::Impl::sheetStats(const Rect2& r)
         {
             if(!((statsWares >> g) & 1u))
                 continue;
-            names += (names.empty() ? "" : ", ") + std::string(groups[g].name);
+            names += (names.empty() ? "" : ", ") + groups[g].name();
             float px = 0, py = 0;
             for(unsigned i = 0; i < NUM_STAT_STEPS; ++i)
             {

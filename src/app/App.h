@@ -69,8 +69,14 @@ public:
     ui::Ui& ui() { return *ui_; }
     Settings& settings() { return *settings_; }
     const DataPaths& paths() const { return paths_; }
-    /// Use the game data in dir (chosen by the user); remember: keep it in the settings for the next start
+    /// Use the original game data in dir (chosen by the user); remember: keep it in the settings for the next start.
+    /// Selects the original data set; call switchDataSet(Original) to load it while the program runs.
     void setGameData(const boost::filesystem::path& dir, bool remember);
+    /// Use the other data set (original data or free world) without a restart, remembered in the settings: the
+    /// menu background is closed, the sprite atlas emptied, the start files and translations loaded again. Only
+    /// outside of a game (no game screen) and not while drawing (post it). False if the data set is missing or
+    /// cannot be loaded; the previous one stays then.
+    bool switchDataSet(DataPaths::DataSet set);
     /// Density independent pixel -> framebuffer pixel
     float dp(float v) const { return v * uiScale_; }
     float uiScale() const { return uiScale_; }
@@ -132,8 +138,13 @@ private:
     /// One frame; workStart = begin of the frame incl. event handling (measurements)
     void frame(double dt, std::chrono::steady_clock::time_point workStart);
     void updateSize();
+    /// Bind the translations of the core to paths_.langDir (again if it changed)
+    void applyLanguage();
+    /// Names of buildings, wares and jobs of the data set in use (free world: its names.tsv)
+    void applyNameTheme();
 
     AppOptions opts_;
+    boost::filesystem::path boundLangDir_;
     DataPaths paths_;
     SDL_Window* window_ = nullptr;
     SDL_GLContext gl_ = nullptr;

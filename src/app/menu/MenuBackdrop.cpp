@@ -18,6 +18,7 @@
 #include "world/GameWorld.h"
 #include "world/GameWorldViewer.h"
 #include <boost/filesystem.hpp>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -72,12 +73,28 @@ bool MenuBackdrop::loadStep()
                     if(bfs::exists(p))
                         maps.push_back(p);
                 }
+                // The original maps above are played with 4 players
+                std::vector<unsigned> players(maps.size(), 4u);
+                // Other game data (the free world): its green maps with at least two players, all positions taken
+                if(maps.empty())
+                {
+                    for(const MapEntry& m : scanMaps(app_.paths()))
+                    {
+                        if(m.gfx == 0 && m.players >= 2 && m.path.string().find(app_.paths().gameData.string()) == 0)
+                        {
+                            maps.push_back(m.path);
+                            players.push_back(std::min(m.players, 4u));
+                        }
+                    }
+                }
                 if(maps.empty())
                     return false;
                 const auto day = static_cast<unsigned>(std::time(nullptr) / 86400);
-                const bfs::path map = maps[app_.testMode() ? 0 : day % maps.size()];
-                // All players are AI; everything is visible
-                NewGameSetup setup = makeSkirmishSetup(map, 3, 7, AI::Level::Medium, Nation::Romans);
+                const size_t pick = app_.testMode() ? 0 : day % maps.size();
+                const bfs::path map = maps[pick];
+                // All players are AI; everything is visible. The free world draws one nation only.
+                NewGameSetup setup = makeSkirmishSetup(map, players[pick] - 1, 7, AI::Level::Medium, Nation::Romans,
+                                                       freeWorld(app_));
                 setup.ggs.exploration = Exploration::Disabled;
                 creating_ = std::async(std::launch::async, [setup] { return Session::newGame(setup); });
                 break;

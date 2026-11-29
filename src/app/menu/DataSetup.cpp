@@ -4,7 +4,9 @@
 
 // Game data missing or not reachable: the player chooses a folder (folder dialog of the desktop portal, or an own
 // touch folder browser if there is none), Weiler searches it with all sub folders, remembers the folder it found
-// and starts. A remembered folder on a removable medium that is not inserted is reported with its path.
+// and starts. A remembered folder on a removable medium that is not inserted is reported with its path. If the free
+// game world is installed, it can be played right away instead. Opened from the settings, the screen sets up the
+// original data while the free world is in use.
 
 #include "App.h"
 #include "Menus.h"
@@ -19,6 +21,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <future>
 #include <iostream>
 #include <mutex>
@@ -66,12 +69,12 @@ std::string home()
 class DataSetupScreen : public Screen
 {
 public:
-    explicit DataSetupScreen(App& app) : Screen(app), ui_(app.ui())
+    DataSetupScreen(App& app, bool fromMenu) : Screen(app), ui_(app.ui()), fromMenu_(fromMenu)
     {
         const auto& p = app.paths();
-        mode_ = p.remembered == DataPaths::Remembered::Unreachable ? Mode::Unreachable : Mode::Missing;
-        if(p.source == DataPaths::Source::Argument || p.source == DataPaths::Source::Environment)
-            note_ = "Im angegebenen Ordner " + p.gameData.string() + " sind keine Spieldaten.";
+        mode_ = p.remembered == DataPaths::Remembered::Unreachable && !fromMenu ? Mode::Unreachable : Mode::Missing;
+        if(!fromMenu && (p.source == DataPaths::Source::Argument || p.source == DataPaths::Source::Environment))
+            note_ = "Im angegebenen Ordner " + p.originalData.string() + " sind keine Spieldaten.";
         app.music().play(Music::Context::Menu);
     }
     ~DataSetupScreen() override
@@ -135,7 +138,10 @@ public:
                 mode_ = prevMode_;
             return true;
         }
-        app_.quit();
+        if(fromMenu_)
+            app_.setScreen(createMainMenu(app_));
+        else
+            app_.quit();
         return true;
     }
 
@@ -152,13 +158,14 @@ public:
                 dialog_->folder = bfs::absolute(args[0]);
             return true;
         }
-        // expect missing|unreachable|browse|busy|idle
+        // expect missing|unreachable|browse|busy|idle|free|nofree (free: the free world is offered)
         if(cmd == "expect" && !args.empty())
         {
             const std::string& s = args[0];
             return (s == "missing" && mode_ == Mode::Missing) || (s == "unreachable" && mode_ == Mode::Unreachable)
                    || (s == "browse" && mode_ == Mode::Browse) || (s == "busy" && busy())
-                   || (s == "idle" && !busy());
+                   || (s == "idle" && !busy()) || (s == "free" && offerFree())
+                   || (s == "nofree" && !offerFree());
         }
         return false;
     }
@@ -172,6 +179,19 @@ private:
     };
 
     bool busy() const { return dialog_ || search_.valid() || copy_.valid(); }
+    /// The free world can be played instead (not when the screen sets up the original data from the menu)
+    bool offerFree() const { return !fromMenu_ && app_.paths().hasFreeData(); }
+
+    void playFree()
+    {
+        App& app = app_;
+        app.post([&app] {
+            if(app.switchDataSet(DataPaths::DataSet::Free))
+                app.setScreen(createStartScreen(app));
+            else
+                app.notify("Die freie Spielwelt ließ sich nicht laden.");
+        });
+    }
 
     void setNote(std::string text, bool error)
     {
@@ -246,7 +266,14 @@ private:
     {
         std::cout << "Game data: " << dir.string() << std::endl;
         app_.setGameData(dir, true);
-        app_.setScreen(createStartScreen(app_));
+        App& app = app_;
+        const bool fromMenu = fromMenu_;
+        app.post([&app, fromMenu] {
+            // Loads the original data (start files, atlas) also when the free world was in use
+            if(!app.switchDataSet(DataPaths::DataSet::Original))
+                app.notify("Die Spieldaten ließen sich nicht laden.");
+            app.setScreen(fromMenu ? createMainMenu(app) : createStartScreen(app));
+        });
     }
 
     void retry()
@@ -328,13 +355,22 @@ private:
         const auto& th = ui_.theme;
         const float W = static_cast<float>(app_.width()), H = static_cast<float>(app_.height());
         const bool unreachable = mode_ == Mode::Unreachable;
-        const std::string title = unreachable ? "Spieldaten nicht erreichbar" : "Spieldaten nicht gefunden";
-        const std::string body =
+        const bool free = offerFree();
+        const std::string freeName = app_.paths().freeName;
+        const std::string title = unreachable ? "Spieldaten nicht erreichbar" :
+                                  fromMenu_   ? "Gold Edition einrichten" :
+                                                "Spieldaten nicht gefunden";
+        std::string body =
           unreachable ? "Der gemerkte Ordner mit den Spieldaten ist gerade nicht erreichbar. Steckt die Speicherkarte "
                         "oder der USB-Stick? Nach dem Einlegen „Erneut versuchen“ tippen." :
-                        "Weiler spielt mit den Daten der Gold Edition, die nicht dabei sind. Wähle den Ordner deiner "
-                        "Installation oder CD, der DATA und GFX enthält, oder einen Ordner darüber: Weiler durchsucht "
-                        "auch alle Unterordner und merkt sich den Fund.";
+          free ? "Die Daten der Gold Edition sind nicht dabei. Spiel sofort in der freien Spielwelt " + freeName
+                   + " (gleiche Regeln, eigene Grafik) oder wähle den Ordner deiner Installation oder CD mit DATA und "
+                     "GFX, gern auch einen darüber: Weiler durchsucht die Unterordner und merkt sich den Fund." :
+                 "Weiler spielt mit den Daten der Gold Edition, die nicht dabei sind. Wähle den Ordner deiner "
+                 "Installation oder CD, der DATA und GFX enthält, oder einen Ordner darüber: Weiler durchsucht "
+                 "auch alle Unterordner und merkt sich den Fund.";
+        if(unreachable && free)
+            body += " Oder spiel so lange in der freien Spielwelt " + freeName + ".";
         const std::string hint = "Als Paket für alle Nutzer: im Terminal weiler-pack-data aufrufen.";
         const float pad = app_.dp(22);
         const float bh = app_.dp(52), gap = app_.dp(10);
@@ -351,10 +387,58 @@ private:
             h += app_.dp(10) + wrappedHeight(hint, fsSmall, tw);
         if(!note.empty())
             h += app_.dp(12) + wrappedHeight(note, fsSmall, tw);
-        // Landscape: the two main buttons side by side
+        // Main buttons; landscape: two side by side, the last one shares its row with "quit" if there is room
+        struct Choice
+        {
+            const char* key;
+            std::string label;
+            Icon icon;
+            Style style;
+            std::function<void()> action;
+            /// Landscape: a row of its own (long label)
+            bool wide = false;
+        };
+        std::vector<Choice> choices;
+        if(unreachable)
+        {
+            choices.push_back({"data.retry", "Erneut versuchen", Icon::Next, Style::Primary, [this] { retry(); }});
+            choices.push_back({"data.other", "Anderen Ordner wählen", Icon::Folder, Style::Normal,
+                               [this] { chooseFolder(); }});
+        }
+        if(free)
+            choices.push_back({"data.free", "Freie Spielwelt " + freeName + " spielen", Icon::Play,
+                               unreachable ? Style::Normal : Style::Primary, [this] { playFree(); }, true});
+        if(!unreachable)
+            choices.push_back({"data.choose", "Ordner wählen", Icon::Folder, free ? Style::Normal : Style::Primary,
+                               [this] { chooseFolder(); }});
+        // Button places: portrait one per row; landscape two per row (wide ones alone), "quit" beside the last one
+        // if that is alone in its row, else centered below
         const bool row = side;
-        const int buttons = unreachable ? (row ? 2 : 3) : (row ? 1 : 2);
-        h += app_.dp(20) + static_cast<float>(buttons) * (bh + gap) + pad - gap;
+        const size_t n = choices.size();
+        std::vector<std::pair<int, int>> places; // row, column (-1: whole row)
+        int r = 0, c = 0;
+        for(const Choice& ch : choices)
+        {
+            if(!row || ch.wide)
+            {
+                if(c == 1)
+                    ++r;
+                places.emplace_back(r++, -1);
+                c = 0;
+            } else
+            {
+                places.emplace_back(r, c);
+                if(++c == 2)
+                {
+                    ++r;
+                    c = 0;
+                }
+            }
+        }
+        const bool quitBeside = row && c == 1;
+        const int quitRow = r;
+        const size_t rows = static_cast<size_t>(r) + 1; // "quit" is in row r (beside or alone)
+        h += app_.dp(20) + static_cast<float>(rows) * (bh + gap) + pad - gap;
         col = column(h, side);
         if(side)
             drawWordmark(app_, W * 0.2f, H / 2 - app_.dp(80), 0.85f, 1.f);
@@ -394,32 +478,27 @@ private:
             drawBusy(x, y, tw, bh);
         else
         {
-            if(unreachable)
+            const float bw = (tw - gap) / 2;
+            const float y0b = y;
+            auto rowY = [&](int rr) { return y0b + static_cast<float>(rr) * (bh + gap); };
+            std::function<void()> chosen;
+            for(size_t i = 0; i < n; ++i)
             {
-                const float bw = row ? (tw - gap) / 2 : tw;
-                if(ui_.button(id("data.retry"), {x, y, bw, bh}, "Erneut versuchen", Icon::Next, Style::Primary))
-                    retry();
-                const Rect2 other = row ? Rect2{x + bw + gap, y, bw, bh} : Rect2{x, y + bh + gap, tw, bh};
-                if(ui_.button(id("data.other"), other, "Anderen Ordner wählen", Icon::Folder))
-                    chooseFolder();
-                y = other.y;
-            } else
-            {
-                const float bw = row ? (tw - gap) / 2 : tw;
-                if(ui_.button(id("data.choose"), {x, y, bw, bh}, "Ordner wählen", Icon::Folder, Style::Primary))
-                    chooseFolder();
-                if(row)
-                {
-                    if(ui_.button(id("data.quit"), {x + bw + gap, y, bw, bh}, "Beenden", Icon::Exit, Style::Flat))
-                        app_.quit();
-                    y -= bh + gap;
-                }
+                const auto [rr, cc] = places[i];
+                const Rect2 rect = cc < 0 ? Rect2{x, rowY(rr), tw, bh} :
+                                            Rect2{x + static_cast<float>(cc) * (bw + gap), rowY(rr), bw, bh};
+                if(ui_.button(id(choices[i].key), rect, choices[i].label, choices[i].icon, choices[i].style))
+                    chosen = choices[i].action;
             }
-            y += bh + gap;
-            if(!(row && !unreachable)
-               && ui_.button(id("data.quit"), {x + tw / 4, y, tw / 2, bh}, "Beenden", Icon::Exit, Style::Flat))
-                app_.quit();
-            y += row && !unreachable ? 0 : bh;
+            const std::string quitLabel = fromMenu_ ? "Zurück" : "Beenden";
+            const Icon quitIcon = fromMenu_ ? Icon::Back : Icon::Exit;
+            y = rowY(quitRow);
+            const Rect2 quitR = quitBeside ? Rect2{x + bw + gap, y, bw, bh} : Rect2{x + tw / 4, y, tw / 2, bh};
+            if(ui_.button(id("data.quit"), quitR, quitLabel, quitIcon, Style::Flat))
+                chosen = [this] { onBack(); };
+            y += bh;
+            if(chosen)
+                chosen();
         }
         if(scroll)
             ui_.endScroll(y + pad - y0);
@@ -553,6 +632,7 @@ private:
     }
 
     Ui& ui_;
+    bool fromMenu_ = false;
     Mode mode_ = Mode::Missing;
     Mode prevMode_ = Mode::Missing;
     std::string note_;
@@ -569,9 +649,9 @@ private:
 
 } // namespace
 
-std::unique_ptr<Screen> createDataSetupScreen(App& app)
+std::unique_ptr<Screen> createDataSetupScreen(App& app, bool fromMenu)
 {
-    return std::make_unique<DataSetupScreen>(app);
+    return std::make_unique<DataSetupScreen>(app, fromMenu);
 }
 
 } // namespace weiler

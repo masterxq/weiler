@@ -27,6 +27,8 @@ public:
     ~MenuBackdrop();
     void update(double dt);
     void draw();
+    /// The background world is shown (tests: "waitfor backdrop:")
+    bool ready() const { return session_ != nullptr; }
 
 private:
     /// Next part of building the background world; false when done or failed

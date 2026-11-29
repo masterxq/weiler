@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Tutorial.h"
+#include "Names.h"
 #include <cmath>
 #include <iterator>
 #include "Settings.h"
@@ -17,14 +18,14 @@ namespace {
 struct Step
 {
     const char* title;
-    const char* text;
+    const char* text; // nullptr: text that names things of the game world (themeText)
 };
 constexpr std::array<Step, 8> STEPS = {{
   {"Willkommen", "Diese kurze Einführung zeigt die Bedienung. Tippe auf Weiter oder überspringe sie."},
   {"Verschieben", "Ziehe mit einem Finger über die Landschaft, um dich umzusehen."},
   {"Zoomen", "Ziehe zwei Finger auseinander oder zusammen. Am PC geht das mit dem Mausrad."},
   {"Bauplätze", "Tippe rechts auf das Punkte-Symbol. Die Karte zeigt dann, wo Gebäude passen."},
-  {"Bauen", "Tippe auf einen freien Bauplatz und wähle im Kreismenü ein Gebäude, zum Beispiel den Holzfäller."},
+  {"Bauen", nullptr},
   {"Straßen", "Halte den Finger kurz auf der Flagge vor deinem neuen Gebäude und ziehe dann zu einer anderen "
               "Flagge. Weitere Flaggen setzt du durch Antippen der Straße."},
   {"Menü und Zurück", "Öffne das Menü oben links. Ein Tipp mit zwei Fingern schließt es wieder "
@@ -32,6 +33,11 @@ constexpr std::array<Step, 8> STEPS = {{
   {"Fertig", "Mehr steckt in den Gebäuden: einfach antippen. Die Einführung findest du jederzeit im Menü "
              "unter Hilfe."},
 }};
+
+const char* stepText(size_t step)
+{
+    return STEPS[step].text ? STEPS[step].text : themeText(ThemeText::TutorialBuild);
+}
 } // namespace
 
 Tutorial::Tutorial(Hud::Impl& hud) : hud_(hud)
@@ -140,7 +146,7 @@ void Tutorial::draw()
     const float W = static_cast<float>(app.width());
     const float w = std::min(W - app.dp(20), app.dp(440));
     const float fs = app.dp(15);
-    const auto lines = app.font().wrap(STEPS[step_].text, fs, w - app.dp(36));
+    const auto lines = app.font().wrap(stepText(step_), fs, w - app.dp(36));
     const float h = app.dp(74) + static_cast<float>(lines.size()) * fs * 1.3f + app.dp(56);
     const float y = app.dp(68);
     const float t = Ui::ease(std::min(1.f, static_cast<float>((app.time() - stepTime_) / 0.25)));
