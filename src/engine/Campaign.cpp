@@ -70,38 +70,52 @@ private:
 };
 } // namespace
 
-std::vector<Campaign> loadCampaigns()
+std::vector<Campaign> loadCampaigns(const std::vector<bfs::path>& extraDirs)
 {
     std::vector<Campaign> result;
-    const bfs::path dir = RTTRCONFIG.expandPath(s25::folders::campaignsBuiltin);
-    if(!bfs::is_directory(dir))
-        return result;
+    std::vector<bfs::path> dirs = {RTTRCONFIG.expandPath(s25::folders::campaignsBuiltin)};
+    dirs.insert(dirs.end(), extraDirs.begin(), extraDirs.end());
     std::vector<bfs::path> folders;
-    for(const auto& e : bfs::directory_iterator(dir))
+    for(const auto& dir : dirs)
     {
-        if(bfs::is_directory(e.path()) && bfs::exists(e.path() / "campaign.lua"))
-            folders.push_back(e.path());
+        boost::system::error_code ec;
+        if(!bfs::is_directory(dir, ec))
+            continue;
+        std::vector<bfs::path> found;
+        for(const auto& e : bfs::directory_iterator(dir, ec))
+        {
+            if(bfs::is_directory(e.path()) && bfs::exists(e.path() / "campaign.lua"))
+                found.push_back(e.path());
+        }
+        std::sort(found.begin(), found.end());
+        folders.insert(folders.end(), found.begin(), found.end());
     }
-    std::sort(folders.begin(), folders.end());
     for(const auto& folder : folders)
     {
-        Campaign c;
-        c.id = folder.filename().string();
-        CampaignDataLoader loader(c.desc, folder);
-        if(!loader.load())
-            continue;
-        bool complete = c.desc.getNumMaps() > 0;
-        for(size_t i = 0; i < c.desc.getNumMaps(); ++i)
-        {
-            std::string name;
-            unsigned numPlayers = 0;
-            complete &= readMapHeader(c.desc.getMapFilePath(i), name, numPlayers);
-            c.missionTitles.push_back(name);
-        }
-        if(complete)
-            result.push_back(std::move(c));
+        if(auto c = loadCampaign(folder))
+            result.push_back(std::move(*c));
     }
     return result;
+}
+
+std::optional<Campaign> loadCampaign(const bfs::path& folder)
+{
+    Campaign c;
+    c.id = folder.filename().string();
+    CampaignDataLoader loader(c.desc, folder);
+    if(!loader.load())
+        return std::nullopt;
+    bool complete = c.desc.getNumMaps() > 0;
+    for(size_t i = 0; i < c.desc.getNumMaps(); ++i)
+    {
+        std::string name;
+        unsigned numPlayers = 0;
+        complete &= readMapHeader(c.desc.getMapFilePath(i), name, numPlayers);
+        c.missionTitles.push_back(name);
+    }
+    if(!complete)
+        return std::nullopt;
+    return c;
 }
 
 NewGameSetup makeMissionSetup(const Campaign& campaign, size_t mission, const std::string& playerName, unsigned seed)

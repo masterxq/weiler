@@ -6,6 +6,7 @@
 
 #include "Session.h"
 #include "gameData/CampaignDescription.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,8 +22,12 @@ struct Campaign
     std::vector<std::string> missionTitles;
 };
 
-/// Campaigns whose maps exist in the game data
-std::vector<Campaign> loadCampaigns();
+/// Campaigns whose maps exist in the game data: the campaigns of the RTTR data and those in extraDirs (each a
+/// folder of campaign folders, e.g. the campaigns of the free world)
+std::vector<Campaign> loadCampaigns(const std::vector<boost::filesystem::path>& extraDirs = {});
+
+/// One campaign folder (with campaign.lua); empty if it cannot be read or a map is missing
+std::optional<Campaign> loadCampaign(const boost::filesystem::path& folder);
 
 /// Settings of a campaign mission: the mission script decides players, nations, addons and game settings
 /// (like the RTTR lobby with LuaInterfaceSettings). Throws std::runtime_error on failure.

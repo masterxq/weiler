@@ -40,10 +40,16 @@ namespace bfs = boost::filesystem;
 #ifndef WEILER_GAMEDATA_LIST
 #    define WEILER_GAMEDATA_LIST ""
 #endif
+// Free game world in the build tree (development builds with WEILER_FREE_DATA)
+#ifndef WEILER_FREE_DATA_DIR
+#    define WEILER_FREE_DATA_DIR ""
+#endif
 
 namespace weiler {
 namespace {
 /// Files that identify the folder of the Gold Edition (also marked with "!" in data/gamedata.list)
+/// Marker file of the free game world (in its game data folder)
+constexpr const char* freeMarker = "FREEDATA.INI";
 constexpr std::array<const char*, 6> requiredFiles = {"DATA/RESOURCE.DAT",      "DATA/IO/IO.DAT",
                                                       "DATA/BOBS/JOBS.BOB",     "DATA/SOUNDDAT/SOUND.LST",
                                                       "GFX/PALETTE/PAL5.BBM",   "DATA/MBOB/ROM_Z.LST"};
@@ -51,7 +57,14 @@ constexpr std::array<const char*, 6> requiredFiles = {"DATA/RESOURCE.DAT",      
 bfs::path envPath(const char* name)
 {
     const char* v = std::getenv(name);
-    return (v && *v) ? bfs::path(v) : bfs::path();
+    return (v && *v) ? bfs::absolute(bfs::path(v)).lexically_normal() : bfs::path();
+}
+
+// Folders given on the command line or in the environment are relative to the working directory; RttrConfig would
+// resolve relative mappings against the prefix path instead
+bfs::path absoluteArg(const std::string& arg)
+{
+    return arg.empty() ? bfs::path() : bfs::absolute(bfs::path(arg)).lexically_normal();
 }
 
 bfs::path xdgDataHome()
@@ -165,9 +178,54 @@ void findAppData(DataPaths& p)
     p.fontDir = firstExisting({p.appData / "fonts", bfs::path(WEILER_FONT_DIR)}, "Lato-Regular.ttf");
     p.musicDir = firstExisting({p.appData / "music", bfs::path(WEILER_MUSIC_DIR)}, ".");
     p.langDir = firstExisting({p.appData / "languages", bfs::path(WEILER_LANG_DIR)}, "rttr-de.mo");
+    p.baseLangDir = p.langDir;
     p.gameFileList = p.appData / "gamedata.list";
     if(!bfs::exists(p.gameFileList, ec) && *WEILER_GAMEDATA_LIST)
         p.gameFileList = WEILER_GAMEDATA_LIST;
+}
+/// Name of the free world from its marker file (line "name=...")
+std::string freeWorldName(const bfs::path& gameData)
+{
+    std::ifstream ini((gameData / freeMarker).string());
+    std::string line;
+    while(std::getline(ini, line))
+    {
+        line.erase(line.find_last_not_of(" \t\r") + 1);
+        if(line.rfind("name=", 0) == 0 && line.size() > 5)
+            return line.substr(5);
+    }
+    return "Spandorf";
+}
+
+/// The free game world: $WEILER_FREE_DATA (alone if set; the root or its S2 folder), <appData>/free, the build tree
+void findFreeData(DataPaths& p)
+{
+    std::vector<bfs::path> roots;
+    if(!envPath("WEILER_FREE_DATA").empty())
+        roots.push_back(envPath("WEILER_FREE_DATA"));
+    else
+    {
+        roots.push_back(p.appData / "free");
+        if(*WEILER_FREE_DATA_DIR)
+            roots.emplace_back(WEILER_FREE_DATA_DIR);
+    }
+    for(const auto& root : roots)
+    {
+        if(DataPaths::isFreeData(root / "S2"))
+        {
+            p.freeRoot = root;
+            p.freeGameData = root / "S2";
+            break;
+        }
+        if(DataPaths::isFreeData(root))
+        {
+            p.freeRoot = root.parent_path();
+            p.freeGameData = root;
+            break;
+        }
+    }
+    if(!p.freeGameData.empty())
+        p.freeName = freeWorldName(p.freeGameData);
 }
 } // namespace
 
@@ -188,55 +246,82 @@ bfs::path DataPaths::userGameData()
     return xdgDataHome() / "weiler" / "S2";
 }
 
-DataPaths DataPaths::detect(const std::string& gameDataArg, const std::string& rememberedArg)
+DataPaths DataPaths::detect(const std::string& gameDataArg, const std::string& rememberedArg,
+                            const std::string& dataSetSetting)
 {
     DataPaths p;
     findAppData(p);
+    findFreeData(p);
     p.userData = xdgDataHome() / "weiler";
     if(!envPath("WEILER_USERDATA").empty())
         p.userData = envPath("WEILER_USERDATA");
 
     if(!rememberedArg.empty())
     {
-        p.rememberedData = rememberedArg;
+        p.rememberedData = absoluteArg(rememberedArg);
         boost::system::error_code ec;
-        if(isGameData(p.rememberedData))
+        if(isGameData(p.rememberedData) && !isFreeData(p.rememberedData))
             p.remembered = Remembered::Ok;
         else if(!bfs::exists(p.rememberedData, ec) || isEmptyDir(p.rememberedData))
             p.remembered = Remembered::Unreachable;
         else
             p.remembered = Remembered::Invalid;
     }
-    // An explicit folder is used even if it is not valid (the reason is shown)
+    // An explicit folder is used even if it is not valid (the reason is shown). A free world given this way is
+    // used as the free world; the original data is then searched as without the folder.
+    bfs::path explicitDir;
+    Source explicitSource = Source::None;
     if(!gameDataArg.empty())
     {
-        p.gameData = gameDataArg;
-        p.source = Source::Argument;
-        return p;
-    }
-    if(!envPath("WEILER_DATA").empty())
+        explicitDir = absoluteArg(gameDataArg);
+        explicitSource = Source::Argument;
+    } else if(!envPath("WEILER_DATA").empty())
     {
-        p.gameData = envPath("WEILER_DATA");
-        p.source = Source::Environment;
-        return p;
+        explicitDir = envPath("WEILER_DATA");
+        explicitSource = Source::Environment;
     }
-    if(p.remembered == Remembered::Ok)
+    bool explicitFree = false;
+    if(!explicitDir.empty() && isFreeData(explicitDir))
     {
-        p.gameData = p.rememberedData;
+        p.freeGameData = explicitDir;
+        p.freeRoot = explicitDir.parent_path();
+        p.freeName = freeWorldName(explicitDir);
+        explicitFree = true;
+        explicitDir.clear();
+    }
+
+    if(!explicitDir.empty())
+    {
+        p.originalData = explicitDir;
+        p.source = explicitSource;
+    } else if(p.remembered == Remembered::Ok)
+    {
+        p.originalData = p.rememberedData;
         p.source = Source::Remembered;
-        return p;
-    }
-    for(const auto& c : packageDataCandidates())
+    } else
     {
-        if(isGameData(c))
+        for(const auto& c : packageDataCandidates())
         {
-            p.gameData = c;
-            p.source = Source::Package;
-            return p;
+            if(isGameData(c) && !isFreeData(c))
+            {
+                p.originalData = c;
+                p.source = Source::Package;
+                break;
+            }
+        }
+        if(p.originalData.empty())
+        {
+            p.originalData = userGameData();
+            p.source = p.hasOriginalData() ? Source::User : Source::None;
         }
     }
-    p.gameData = userGameData();
-    p.source = isGameData(p.gameData) ? Source::User : Source::None;
+
+    // A free folder given explicitly wins, an explicit original folder too (even if invalid); otherwise the setting
+    // decides as long as the free world exists
+    const bool wantFree = explicitFree
+                          || (explicitSource == Source::None && dataSetSetting == dataSetKey(DataSet::Free)
+                              && p.hasFreeData());
+    p.selectDataSet(wantFree ? DataSet::Free : DataSet::Original);
     return p;
 }
 
@@ -245,6 +330,12 @@ bool DataPaths::isGameData(const bfs::path& dir)
     boost::system::error_code ec;
     return std::all_of(requiredFiles.begin(), requiredFiles.end(),
                        [&](const char* f) { return bfs::is_regular_file(dir / f, ec); });
+}
+
+bool DataPaths::isFreeData(const bfs::path& dir)
+{
+    boost::system::error_code ec;
+    return !dir.empty() && bfs::is_regular_file(dir / freeMarker, ec) && isGameData(dir);
 }
 
 bool DataPaths::isGameDataAnyCase(const bfs::path& dir)
@@ -366,10 +457,57 @@ bool DataPaths::hasGameData() const
     return missingGameDataReason().empty();
 }
 
+bool DataPaths::hasOriginalData() const
+{
+    return !originalData.empty() && isGameData(originalData) && !isFreeData(originalData);
+}
+
+bool DataPaths::hasFreeData() const
+{
+    return isFreeData(freeGameData);
+}
+
+void DataPaths::selectDataSet(DataSet set)
+{
+    dataSet = set;
+    gameData = set == DataSet::Free ? freeGameData : originalData;
+    // The free world may bring translations with its own names (rttr-de.mo), else the common ones are used
+    langDir = baseLangDir;
+    boost::system::error_code ec;
+    if(set == DataSet::Free && !freeRoot.empty() && bfs::exists(freeRoot / "languages" / "rttr-de.mo", ec))
+        langDir = freeRoot / "languages";
+}
+
+std::vector<bfs::path> DataPaths::campaignDirs() const
+{
+    if(dataSet == DataSet::Free && !freeRoot.empty())
+        return {freeRoot / "campaigns"};
+    return {};
+}
+
+bfs::path DataPaths::nameThemeFile() const
+{
+    if(dataSet != DataSet::Free || freeRoot.empty())
+        return {};
+    const bfs::path file = freeRoot / "theme" / "names.tsv";
+    boost::system::error_code ec;
+    return bfs::is_regular_file(file, ec) ? file : bfs::path();
+}
+
+const char* DataPaths::dataSetKey(DataSet set)
+{
+    return set == DataSet::Free ? "free" : "original";
+}
+
+void DataPaths::applyGameData() const
+{
+    RTTRCONFIG.overridePathMapping("GAME", gameData);
+}
+
 void DataPaths::apply() const
 {
     RTTRCONFIG.init();
-    RTTRCONFIG.overridePathMapping("GAME", gameData);
+    applyGameData();
     RTTRCONFIG.overridePathMapping("DATA", appData);
     RTTRCONFIG.overridePathMapping("RTTR", appData / "RTTR");
     RTTRCONFIG.overridePathMapping("USERDATA", userData);

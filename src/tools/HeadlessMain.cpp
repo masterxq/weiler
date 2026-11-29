@@ -4,14 +4,23 @@
 
 // weiler-headless: runs a game without user interface (AI players only) for tests and benchmarks.
 
+#include "Campaign.h"
 #include "DataPaths.h"
 #include "ForeignEntryLog.h"
+#include "ILocalGameState.h"
+#include "RttrConfig.h"
+#include "files.h"
 #include "Session.h"
 #include "GamePlayer.h"
 #include "SerializedGameData.h"
 #include "buildings/nobBaseWarehouse.h"
 #include "figures/noFigure.h"
+#include "notifications/ExpeditionNote.h"
 #include "notifications/FigureNote.h"
+#include "notifications/ShipNote.h"
+#include "nodeObjs/noGranite.h"
+#include "RttrForeachPt.h"
+#include "gameTypes/BuildingQuality.h"
 #include "figures/nofFlagWorker.h"
 #include "nodeObjs/noFlag.h"
 #include "RoadSegment.h"
@@ -308,6 +317,75 @@ void printStoreSettings(const Session& s)
     }
 }
 
+/// Map report: building sites in the territory of every player (as the game computes them) and the resources around
+/// the headquarters (trees, stone piles, animals within radius r; deposits, fish and ground water within 2r)
+void printMapReport(const Session& s, unsigned r)
+{
+    const auto& w = s.world();
+    std::cout << "[karte] " << w.getWidth() << "x" << w.getHeight() << ", Hafenplätze " << w.getNumHarborPoints()
+              << ", Meere " << w.getNumSeas();
+    for(unsigned i = 1; i <= w.getNumSeas(); ++i)
+        std::cout << (i == 1 ? " (Größe " : ", ") << w.getSeaSize(SeaId(i)) << (i == w.getNumSeas() ? ")" : "");
+    std::cout << std::endl;
+    for(unsigned i = 1; i <= w.getNumHarborPoints(); ++i)
+    {
+        const MapPoint hp = w.getHarborPoint(HarborId(i));
+        std::cout << "[karte] Hafenplatz " << i << " (" << hp.x << "," << hp.y << ")";
+        for(unsigned p = 0; p < w.getNumPlayers(); ++p)
+        {
+            if(w.getPlayer(p).isUsed() && w.getNode(hp).owner == p + 1)
+                std::cout << " Gebiet P" << p;
+        }
+        std::cout << std::endl;
+    }
+    for(unsigned i = 0; i < w.getNumPlayers(); ++i)
+    {
+        const GamePlayer& p = w.getPlayer(i);
+        if(!p.isUsed())
+            continue;
+        const MapPoint hq = p.getHQPos();
+        helpers::EnumArray<unsigned, BuildingQuality> bq{};
+        unsigned trees = 0, piles = 0, stone = 0, animals = 0, nearestMine = 1000;
+        helpers::EnumArray<unsigned, ResourceType> res{};
+        RTTR_FOREACH_PT(MapPoint, w.getSize())
+        {
+            if(w.getNode(pt).owner == i + 1)
+                bq[w.getBQ(pt, static_cast<unsigned char>(i))]++;
+            const unsigned d = w.calcDistance(hq, pt);
+            const Resource rs = w.getNode(pt).resources;
+            if(d <= 2 * r)
+                res[rs.getType()] += rs.getAmount();
+            if(rs.getAmount()
+               && (rs.getType() == ResourceType::Coal || rs.getType() == ResourceType::Iron
+                   || rs.getType() == ResourceType::Gold || rs.getType() == ResourceType::Granite))
+                nearestMine = std::min(nearestMine, d);
+            if(d > r)
+                continue;
+            const auto type = w.getNO(pt)->getType();
+            if(type == NodalObjectType::Tree)
+                ++trees;
+            else if(type == NodalObjectType::Granite)
+            {
+                ++piles;
+                stone += w.getSpecObj<noGranite>(pt)->getSize() + 1u;
+            }
+            for(const noBase& fig : w.getFigures(pt))
+            {
+                if(fig.getGOT() == GO_Type::Animal)
+                    ++animals;
+            }
+        }
+        std::cout << "[karte] P" << i << " (" << hq.x << "," << hq.y << "): Bauplätze groß " << bq[BuildingQuality::Castle]
+                  << " mittel " << bq[BuildingQuality::House] << " klein " << bq[BuildingQuality::Hut] << " Mine "
+                  << bq[BuildingQuality::Mine] << " Hafen " << bq[BuildingQuality::Harbor] << " | r" << r
+                  << ": Bäume " << trees << ", Steinhaufen " << piles << " (" << stone << "), Tiere " << animals
+                  << " | r" << 2 * r << ": Kohle " << res[ResourceType::Coal] << ", Erz " << res[ResourceType::Iron]
+                  << ", Gold " << res[ResourceType::Gold] << ", Granit " << res[ResourceType::Granite] << ", Fisch "
+                  << res[ResourceType::Fish] << ", Wasser " << res[ResourceType::Water] << " | nächste Lagerstätte "
+                  << nearestMine << std::endl;
+    }
+}
+
 void printStatus(const Session& s)
 {
     const auto& w = s.world();
@@ -324,19 +402,72 @@ void printStatus(const Session& s)
     }
     std::cout << std::endl;
 }
+/// Setup of a campaign mission given as "<campaign folder>:<index>": like the campaign screen of the game, player 0
+/// played by an AI unless `human`
+NewGameSetup makeHeadlessMission(const DataPaths& paths, const std::string& spec, unsigned seed, bool human,
+                                 AI::Level level)
+{
+    const auto colon = spec.rfind(':');
+    if(colon == std::string::npos || colon == 0 || colon + 1 == spec.size())
+        throw std::runtime_error("--mission: expected <campaign folder>:<index>, got " + spec);
+    const bfs::path folder = spec.substr(0, colon);
+    const size_t idx = std::stoul(spec.substr(colon + 1));
+    std::vector<bfs::path> candidates{folder};
+    if(!folder.is_absolute())
+    {
+        for(const bfs::path& dir : paths.campaignDirs())
+            candidates.push_back(dir / folder);
+        candidates.push_back(RTTRCONFIG.expandPath(s25::folders::campaignsBuiltin) / folder);
+    }
+    for(const bfs::path& dir : candidates)
+    {
+        if(!bfs::exists(dir / "campaign.lua"))
+            continue;
+        const std::optional<Campaign> campaign = loadCampaign(dir);
+        if(!campaign)
+            throw std::runtime_error("Campaign cannot be read or a map is missing: " + dir.string());
+        if(idx >= campaign->missionTitles.size())
+            throw std::runtime_error("Campaign " + campaign->id + " has " + std::to_string(campaign->missionTitles.size())
+                                     + " missions");
+        NewGameSetup setup = makeMissionSetup(*campaign, idx, "Du", seed);
+        if(!human)
+        {
+            setup.players.at(0).ps = PlayerState::AI;
+            setup.players.at(0).aiInfo = AI::Info(AI::Type::Default, level);
+        }
+        std::cout << "[mission] " << campaign->id << " " << idx + 1 << " \"" << setup.title << "\" ("
+                  << setup.lua.string() << "), " << setup.players.size() << " players:";
+        for(const PlayerInfo& p : setup.players)
+        {
+            std::cout << " " << (p.ps == PlayerState::AI ? "AI" : p.ps == PlayerState::Occupied ? "human" : "-");
+        }
+        std::cout << std::endl;
+        return setup;
+    }
+    throw std::runtime_error("Campaign not found: " + folder.string());
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
-    std::string dataDir, map, loadPath, savePath, replayPath, recordDir;
+    std::string dataDir, map, loadPath, savePath, replayPath, recordDir, mission;
     unsigned numAIs = 2, seed = 1, minutes = 30, extraGFs = 0, reportEvery = 0, damageTests = 0, snapshotEvery = 0;
-    bool printHash = false, foreign = false, foreignAll = false, human = false;
+    bool printHash = false, foreign = false, foreignAll = false, human = false, freeData = false, sea = false;
+    unsigned mapReport = 0;
+    std::string objective = "domination", level = "hard";
     std::vector<std::string> sendOut;
     po::options_description desc("weiler-headless options");
-    desc.add_options()("help,h", "Show help")("data", po::value(&dataDir), "Folder with the original game data")(
+    desc.add_options()("help,h", "Show help")("data", po::value(&dataDir), "Folder with the original game data (or the free game world)")(
+      "free", po::bool_switch(&freeData), "Use the free game world (shipped with Weiler) instead of the original data")(
       "map", po::value(&map), "Map file (relative paths are looked up in the game data)")(
+      "mission", po::value(&mission),
+      "Campaign mission <campaign folder>:<index from 0> (a folder name is looked up in the campaigns of the game "
+      "world in use); the script decides the other players, player 0 is an AI (--level) unless --human is given")(
       "ais", po::value(&numAIs)->default_value(2), "Number of AI players for a new game")(
       "human", po::bool_switch(&human), "Player 0 of a new game is a passive human player (no AI), the AIs follow")(
+      "objective", po::value(&objective)->default_value(objective),
+      "Victory condition of a new game: domination (the game ends when one player is left) or none")(
+      "level", po::value(&level)->default_value(level), "AI level of a new game: easy, medium or hard")(
       "seed", po::value(&seed)->default_value(1), "Random seed (--load: derived from the savegame if not given)")(
       "minutes", po::value(&minutes)->default_value(30), "Game minutes to simulate (normal speed)")(
       "gfs", po::value(&extraGFs), "Game frames to simulate (overrides --minutes)")(
@@ -349,6 +480,9 @@ int main(int argc, char** argv)
       "snapshot-every", po::value(&snapshotEvery),
       "Take a snapshot of the game state (as for saving) every N game frames (must not change the game)")(
       "hash", po::bool_switch(&printHash), "Print a hash of the complete game state at the end")(
+      "map-report", po::value(&mapReport),
+      "Print building sites (territory) and resources around every headquarters (radius N, deposits 2N) at the start")(
+      "sea", po::bool_switch(&sea), "Print ships built, expeditions waiting and colonies founded; harbors and ships at the end")(
       "foreign", po::bool_switch(&foreign),
       "Report figures (no soldiers) outside their own territory and every step into another player's territory: "
       "job, state, goal, origin, reason; also store settings and figures walking to other players' objects")(
@@ -367,13 +501,22 @@ int main(int argc, char** argv)
         std::cerr << e.what() << "\n" << desc << std::endl;
         return 2;
     }
-    if(vm.count("help") || (map.empty() && loadPath.empty() && replayPath.empty()))
+    if(vm.count("help") || (map.empty() && loadPath.empty() && replayPath.empty() && mission.empty()))
     {
         std::cout << desc << std::endl;
         return vm.count("help") ? 0 : 2;
     }
 
-    const DataPaths paths = DataPaths::detect(dataDir);
+    DataPaths paths = DataPaths::detect(dataDir);
+    if(freeData)
+    {
+        if(!paths.hasFreeData())
+        {
+            std::cerr << "Free game world not found (set WEILER_FREE_DATA to its folder)" << std::endl;
+            return 3;
+        }
+        paths.selectDataSet(DataPaths::DataSet::Free);
+    }
     if(!paths.hasGameData())
     {
         std::cerr << "Game data not usable: " << paths.missingGameDataReason() << std::endl;
@@ -381,23 +524,31 @@ int main(int argc, char** argv)
     }
     paths.apply();
 
+    if((objective != "domination" && objective != "none") || (level != "easy" && level != "medium" && level != "hard"))
+    {
+        std::cerr << "--objective: domination or none, --level: easy, medium or hard" << std::endl;
+        return 2;
+    }
+    const AI::Level aiLevel = level == "easy" ? AI::Level::Easy : level == "medium" ? AI::Level::Medium : AI::Level::Hard;
     const std::optional<unsigned> loadSeed =
       vm.count("seed") && !vm["seed"].defaulted() ? std::optional<unsigned>(seed) : std::nullopt;
     auto startSession = [&](const std::string& load, const std::string& mapFile) {
         if(!load.empty())
             return Session::loadGame(load, loadSeed);
+        if(!mission.empty())
+            return Session::newGame(makeHeadlessMission(paths, mission, seed, human, aiLevel));
         NewGameSetup setup;
         bfs::path mapPath(mapFile);
         if(!mapPath.is_absolute() && !bfs::exists(mapPath))
             mapPath = paths.gameData / mapPath;
         setup.map = mapPath;
         setup.seed = seed;
-        setup.ggs.objective = GameObjective::TotalDomination;
+        setup.ggs.objective = objective == "none" ? GameObjective::None : GameObjective::TotalDomination;
         for(unsigned i = 0; i < numAIs + (human ? 1 : 0) && i < MAX_PLAYERS; ++i)
         {
             PlayerInfo pi;
             pi.ps = human && i == 0 ? PlayerState::Occupied : PlayerState::AI;
-            pi.aiInfo = AI::Info(AI::Type::Default, AI::Level::Hard);
+            pi.aiInfo = AI::Info(AI::Type::Default, aiLevel);
             pi.name = "AI " + std::to_string(i + 1);
             pi.nation = Nation(i % 4);
             pi.color = PLAYER_COLORS[i % PLAYER_COLORS.size()];
@@ -455,10 +606,48 @@ int main(int argc, char** argv)
         contactSub = session->world().getNotifications().subscribe<FigureNote>(
           [&watch, &session](const FigureNote& note) { watch.onEntry(*session, note); });
     }
+    if(mapReport)
+        printMapReport(*session, mapReport);
+    Subscription shipSub, expeditionSub;
+    if(sea)
+    {
+        auto& notes = session->world().getNotifications();
+        shipSub = notes.subscribe<ShipNote>([&session](const ShipNote& note) {
+            std::cout << "[see] GF " << session->getGF() << " P" << note.player
+                      << (note.type == ShipNote::Constructed ? " Schiff gebaut" : " Schiff verloren") << " ("
+                      << note.pos.x << "," << note.pos.y << ")" << std::endl;
+        });
+        expeditionSub = notes.subscribe<ExpeditionNote>([&session](const ExpeditionNote& note) {
+            std::cout << "[see] GF " << session->getGF() << " P" << note.player
+                      << (note.type == ExpeditionNote::Waiting ? " Expedition wartet" : " Kolonie gegründet") << " ("
+                      << note.pos.x << "," << note.pos.y << ")" << std::endl;
+        });
+    }
+    if(session->hasScript())
+    {
+        // Mission scripts: message boxes and completed chapters as log lines
+        session->setLuaMessageHandler([&session](const LuaMessage& msg) {
+            std::string text = msg.text.substr(0, msg.text.find('\n'));
+            std::cout << "[mission] GF " << session->getGF() << (msg.isMissionStatement ? " statement" : " message")
+                      << (msg.isError ? " (error)" : "") << " \"" << msg.title << "\": " << text << std::endl;
+        });
+        session->onChapterCompleted = [&session](const std::string& id, unsigned chapter) {
+            std::cout << "[mission] GF " << session->getGF() << " chapter completed: " << id << " " << chapter
+                      << std::endl;
+        };
+    }
     const auto start = std::chrono::steady_clock::now();
     while(session->getGF() < targetGF && !session->isFinished())
     {
-        session->runGF();
+        try
+        {
+            session->runGF();
+        } catch(const std::exception& e)
+        {
+            // Errors of a mission script end up here (the Lua interface throws)
+            std::cerr << "Game stopped at GF " << session->getGF() << ": " << e.what() << std::endl;
+            return 7;
+        }
         if(foreign && session->getGF() % 10 == 0)
             watch.scan(*session);
         if(snapshotEvery && session->getGF() % snapshotEvery == 0)
@@ -468,6 +657,17 @@ int main(int argc, char** argv)
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     printStatus(*session);
+    if(sea)
+    {
+        const auto& w = session->world();
+        for(unsigned i = 0; i < w.getNumPlayers(); ++i)
+        {
+            const GamePlayer& p = w.getPlayer(i);
+            if(p.isUsed())
+                std::cout << "[see] P" << i << " Häfen " << p.getBuildingRegister().getHarbors().size()
+                          << ", Schiffe " << p.getNumShips() << std::endl;
+        }
+    }
     if(foreign)
     {
         watch.summary();
