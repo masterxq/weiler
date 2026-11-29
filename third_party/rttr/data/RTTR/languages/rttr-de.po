@@ -2821,6 +2821,10 @@ msgstr "Militärgebäude verloren"
 msgid "Military building occupied"
 msgstr "Militärgebäude besetzt"
 
+#: libs/s25main/buildings/nobMilitary.cpp (Weiler)
+msgid "Military building upgraded"
+msgstr "Militärgebäude ausgebaut"
+
 #: libs/s25main/ingameWindows/iwStatistics.cpp:141
 #: libs/s25main/ingameWindows/iwStatistics.cpp:232
 msgid "Military strength"

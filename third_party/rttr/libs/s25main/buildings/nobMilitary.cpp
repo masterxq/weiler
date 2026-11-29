@@ -5,6 +5,7 @@
 #include "nobMilitary.h"
 #include "EventManager.h"
 #include "FindWhConditions.h"
+#include "GameInterface.h"
 #include "GamePlayer.h"
 #include "GlobalGameSettings.h"
 #include "LeatherLoader.h"
@@ -28,16 +29,25 @@
 #include "pathfinding/FindPathReachable.h"
 #include "postSystem/PostMsgWithBuilding.h"
 #include "random/Random.h"
+#include "world/BQCalculator.h"
 #include "world/GameWorld.h"
+#include "nodeObjs/noExtension.h"
 #include "nodeObjs/noFlag.h"
 #include "gameData/BuildingConsts.h"
 #include "gameData/BuildingProperties.h"
+#include "gameData/DoorConsts.h"
 #include "gameData/MilitaryConsts.h"
 #include "gameData/SettingTypeConv.h"
 #include "s25util/Log.h"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
+
+namespace {
+/// Weiler: game frames per build step of an upgrade (8 steps per ware) and until missing material is ordered again
+constexpr unsigned UPGRADE_STEP_GF = 40;
+constexpr unsigned UPGRADE_REORDER_GF = 250;
+} // namespace
 
 nobMilitary::nobMilitary(const BuildingType type, const MapPoint pos, const unsigned char player, const Nation nation)
     : nobBaseMilitary(type, pos, player, nation), new_built(true), numCoins(0), coinsDisabled(false),
@@ -113,6 +123,7 @@ void nobMilitary::DestroyBuilding()
 
     // Bestellungen stornieren
     cancelOrders();
+    cancelUpgrade();
 
     // Soldaten rausschicken
     for(auto& troop : troops)
@@ -182,6 +193,17 @@ void nobMilitary::serialize(SerializedGameData& sgd) const
     sgd.pushEvent(armor_order_event);
     sgd.pushEvent(armor_upgrade_event);
     sgd.pushObjectContainer(ordered_armor, true);
+
+    // Weiler (game data version 16): upgrade to the next size
+    sgd.pushBool(upgrading_);
+    sgd.pushUnsignedChar(upgradeBoards_);
+    sgd.pushUnsignedChar(upgradeStones_);
+    sgd.pushUnsignedChar(upgradeUsedBoards_);
+    sgd.pushUnsignedChar(upgradeUsedStones_);
+    sgd.pushUnsignedChar(upgradeProgress_);
+    sgd.pushEvent(upgrade_material_event_);
+    sgd.pushEvent(upgrade_build_event_);
+    sgd.pushObjectContainer(ordered_upgrade_wares, true);
 }
 
 nobMilitary::nobMilitary(SerializedGameData& sgd, const unsigned obj_id)
@@ -216,6 +238,19 @@ nobMilitary::nobMilitary(SerializedGameData& sgd, const unsigned obj_id)
         armor_upgrade_event = nullptr;
     }
 
+    if(sgd.getGameDataVersion() >= 16)
+    {
+        upgrading_ = sgd.popBool();
+        upgradeBoards_ = sgd.popUnsignedChar();
+        upgradeStones_ = sgd.popUnsignedChar();
+        upgradeUsedBoards_ = sgd.popUnsignedChar();
+        upgradeUsedStones_ = sgd.popUnsignedChar();
+        upgradeProgress_ = sgd.popUnsignedChar();
+        upgrade_material_event_ = sgd.popEvent();
+        upgrade_build_event_ = sgd.popEvent();
+        sgd.popObjectContainer(ordered_upgrade_wares, GO_Type::Ware);
+    }
+
     // ins Militärquadrat einfügen
     world->getMilitarySquares().add(this);
 
@@ -231,7 +266,28 @@ nobMilitary::nobMilitary(SerializedGameData& sgd, const unsigned obj_id)
 void nobMilitary::draw(DrawPoint drawPt)
 {
     // Gebäude an sich zeichnen
-    drawBaseBuilding(drawPt);
+    BuildingType target;
+    if(upgrading_ && getUpgradeTarget(bldType_, target))
+    {
+        // Weiler: upgrade as on a building site: the skeleton of the next size grows behind the building, then
+        // the new house over it; the delivered material lies at the door
+        const BuildingCost cost = BUILDING_COSTS[target];
+        const unsigned skeletonSteps = cost.boards * 8u, houseSteps = cost.stones * 8u;
+        const unsigned progressSkeleton = std::min<unsigned>(upgradeProgress_, skeletonSteps);
+        const unsigned progressHouse = upgradeProgress_ > skeletonSteps ? upgradeProgress_ - skeletonSteps : 0;
+        auto& cache = LOADER.building_cache[nation][target];
+        if(skeletonSteps && progressSkeleton)
+            cache.skeleton.drawPercent(drawPt, progressSkeleton * 100 / skeletonSteps);
+        drawBaseBuilding(drawPt);
+        if(houseSteps && progressHouse)
+            cache.building.drawPercent(drawPt, progressHouse * 100 / houseSteps);
+        const DrawPoint doorPos = drawPt + DrawPoint(getDoorPointX(), getDoorPointY());
+        for(unsigned i = 0; i < upgradeBoards_; ++i)
+            LOADER.getWareStackTex(GoodType::Boards)->drawFull(doorPos - DrawPoint(5, 10 + i * 4));
+        for(unsigned i = 0; i < upgradeStones_; ++i)
+            LOADER.getWareStackTex(GoodType::Stones)->drawFull(doorPos + DrawPoint(8, -12 - i * 4));
+    } else
+        drawBaseBuilding(drawPt);
 
     // (max 4) Besatzungs-Fähnchen zeichnen
     auto flags = std::min<unsigned>(troops.size() + this->leave_house.size(), 4);
@@ -394,6 +450,16 @@ void nobMilitary::handleEvent(const unsigned id)
             searchArmor();
         }
         break;
+        // Weiler: order construction material for the upgrade again
+        case 5:
+            upgrade_material_event_ = nullptr;
+            orderUpgradeMaterial();
+            break;
+        // Weiler: build step of the upgrade
+        case 6:
+            upgrade_build_event_ = nullptr;
+            upgradeBuildStep();
+            break;
         // Armor upgrade event
         case 4:
         {
@@ -750,6 +816,11 @@ void nobMilitary::takeWare(Ware* ware)
     {
         RTTR_Assert(!helpers::contains(ordered_coins, ware));
         ordered_coins.push_back(ware);
+    } else if(ware->type == GoodType::Boards || ware->type == GoodType::Stones)
+    {
+        // Weiler: construction material of the upgrade
+        RTTR_Assert(!helpers::contains(ordered_upgrade_wares, ware));
+        ordered_upgrade_wares.push_back(ware);
     } else
     {
         RTTR_Assert(ware->type == GoodType::Armor);
@@ -774,6 +845,20 @@ void nobMilitary::addWare(std::unique_ptr<Ware> ware)
 
         // Evtl. Soldaten befördern
         prepareUpgrading();
+    } else if(ware->type == GoodType::Boards || ware->type == GoodType::Stones)
+    {
+        // Weiler: construction material of the upgrade; it leaves the inventory as on a building site
+        RTTR_Assert(helpers::contains(ordered_upgrade_wares, ware.get()));
+        ordered_upgrade_wares.remove(ware.get());
+        if(ware->type == GoodType::Boards)
+            ++upgradeBoards_;
+        else
+            ++upgradeStones_;
+        world->getPlayer(player).decreaseInventoryWare(ware->type, 1);
+        world->getPlayer(player).removeWare(*ware);
+        ware.reset();
+        if(upgrading_ && !upgrade_build_event_)
+            upgrade_build_event_ = getEvMgr().addEvent(this, UPGRADE_STEP_GF, 6);
     } else
     {
         ++numArmor;
@@ -794,6 +879,13 @@ void nobMilitary::wareLost(Ware& ware)
         // Ein Goldstück konnte nicht kommen --> aus der Bestellliste entfernen
         RTTR_Assert(helpers::contains(ordered_coins, &ware));
         ordered_coins.remove(&ware);
+    } else if(ware.type == GoodType::Boards || ware.type == GoodType::Stones)
+    {
+        // Weiler: material of the upgrade could not come: order again later
+        RTTR_Assert(helpers::contains(ordered_upgrade_wares, &ware));
+        ordered_upgrade_wares.remove(&ware);
+        if(upgrading_ && !upgrade_material_event_)
+            upgrade_material_event_ = getEvMgr().addEvent(this, UPGRADE_REORDER_GF, 5);
     } else
     {
         RTTR_Assert(helpers::contains(ordered_armor, &ware));
@@ -1104,6 +1196,7 @@ void nobMilitary::capture(const unsigned char new_owner)
 
     // Bestellungen die hierher unterwegs sind canceln
     cancelOrders();
+    cancelUpgrade();
 
     // Tell agressive defending soldiers and far away capturers that their goal is gone
     for(auto* soldier : aggressive_defenders)
@@ -1655,4 +1748,201 @@ void nobMilitary::callNextFarAwayCapturer(nofAttacker& attacker)
     }
     if(bestAttacker)
         bestAttacker->attackFlag();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Weiler: upgrade to the next size in place
+
+bool nobMilitary::getUpgradeTarget(const BuildingType type, BuildingType& target)
+{
+    switch(type)
+    {
+        case BuildingType::Barracks: target = BuildingType::Guardhouse; return true;
+        case BuildingType::Guardhouse: target = BuildingType::Watchtower; return true;
+        case BuildingType::Watchtower: target = BuildingType::Fortress; return true;
+        default: return false;
+    }
+}
+
+bool nobMilitary::hasRoomForUpgrade() const
+{
+    BuildingType target;
+    if(!getUpgradeTarget(bldType_, target))
+        return false;
+    // The building itself and the short road to its flag do not count: the node is taken as free
+    const MapPoint bldPos = pos;
+    const GameWorld& gw = *world;
+    const auto isOnRoad = [&gw, bldPos](const MapPoint pt) { return pt != bldPos && gw.isOnRoad(pt); };
+    const BuildingQuality bq = gw.adjustBQ(pos, player, BQCalculator(gw)(pos, isOnRoad, false, true));
+    return canUseBq(bq, BUILDING_SIZE[target]);
+}
+
+bool nobMilitary::canUpgrade() const
+{
+    BuildingType target;
+    return !upgrading_ && getUpgradeTarget(bldType_, target) && !isBeingCaptured() && hasRoomForUpgrade();
+}
+
+void nobMilitary::startUpgrade()
+{
+    if(!canUpgrade())
+        return;
+    BuildingType target;
+    getUpgradeTarget(bldType_, target);
+    upgrading_ = true;
+    upgradeBoards_ = upgradeStones_ = upgradeUsedBoards_ = upgradeUsedStones_ = upgradeProgress_ = 0;
+    // A fortress needs its extensions: they are placed now so that nothing else is built there meanwhile
+    if(BUILDING_SIZE[target] == BuildingQuality::Castle && getSize() != BuildingQuality::Castle)
+    {
+        for(const Direction dir : {Direction::West, Direction::NorthWest, Direction::NorthEast})
+        {
+            const MapPoint neighbor = world->getNeighbour(pos, dir);
+            world->destroyNO(neighbor, false);
+            world->setNO(neighbor, new noExtension(this));
+        }
+        world->recalcBQAroundPointBig(pos);
+    }
+    orderUpgradeMaterial();
+}
+
+unsigned nobMilitary::getUpgradeProgress() const
+{
+    BuildingType target;
+    if(!upgrading_ || !getUpgradeTarget(bldType_, target))
+        return 0;
+    const BuildingCost cost = BUILDING_COSTS[target];
+    const unsigned total = (cost.boards + cost.stones) * 8u;
+    return total ? upgradeProgress_ * 100u / total : 100u;
+}
+
+void nobMilitary::orderUpgradeMaterial()
+{
+    BuildingType target;
+    if(!upgrading_ || !getUpgradeTarget(bldType_, target))
+        return;
+    const BuildingCost cost = BUILDING_COSTS[target];
+    unsigned orderedBoards = 0, orderedStones = 0;
+    for(const Ware* ware : ordered_upgrade_wares)
+        (ware->type == GoodType::Boards ? orderedBoards : orderedStones)++;
+    GamePlayer& owner = world->getPlayer(player);
+    bool missing = false;
+    for(unsigned i = upgradeBoards_ + upgradeUsedBoards_ + orderedBoards; i < cost.boards; ++i)
+    {
+        if(!owner.orderWare(GoodType::Boards, *this))
+        {
+            missing = true;
+            break;
+        }
+    }
+    for(unsigned i = upgradeStones_ + upgradeUsedStones_ + orderedStones; i < cost.stones; ++i)
+    {
+        if(!owner.orderWare(GoodType::Stones, *this))
+        {
+            missing = true;
+            break;
+        }
+    }
+    // Nothing in stock (or no road): look again after a while
+    if(missing && !upgrade_material_event_)
+        upgrade_material_event_ = getEvMgr().addEvent(this, UPGRADE_REORDER_GF, 5);
+}
+
+void nobMilitary::upgradeBuildStep()
+{
+    BuildingType target;
+    if(!upgrading_ || !getUpgradeTarget(bldType_, target))
+        return;
+    const BuildingCost cost = BUILDING_COSTS[target];
+    // Every ware allows 8 steps; boards first (skeleton), then stones (house), as the builder does it
+    if(upgradeProgress_ >= (upgradeUsedBoards_ + upgradeUsedStones_) * 8u)
+    {
+        const bool needBoard = upgradeProgress_ < cost.boards * 8u || !cost.stones;
+        if(needBoard && upgradeBoards_)
+        {
+            --upgradeBoards_;
+            ++upgradeUsedBoards_;
+        } else if(!needBoard && upgradeStones_)
+        {
+            --upgradeStones_;
+            ++upgradeUsedStones_;
+        } else
+            return; // waiting for material: the next delivered ware continues
+    }
+    ++upgradeProgress_;
+    if(upgradeProgress_ >= (cost.boards + cost.stones) * 8u)
+        finishUpgrade();
+    else
+        upgrade_build_event_ = getEvMgr().addEvent(this, UPGRADE_STEP_GF, 6);
+}
+
+void nobMilitary::finishUpgrade()
+{
+    BuildingType target;
+    if(!getUpgradeTarget(bldType_, target))
+        return;
+    const unsigned oldMaxTroops = getMaxTroopsCt();
+    getEvMgr().removeEvent(upgrade_material_event_);
+    getEvMgr().removeEvent(upgrade_build_event_);
+    for(Ware* ware : ordered_upgrade_wares)
+        wareNotNeeded(ware);
+    ordered_upgrade_wares.clear();
+    upgrading_ = false;
+    upgradeBoards_ = upgradeStones_ = upgradeUsedBoards_ = upgradeUsedStones_ = upgradeProgress_ = 0;
+
+    // The same building, now of the next size
+    bldType_ = target;
+    switch(target)
+    {
+        case BuildingType::Guardhouse: size = 1; break;
+        case BuildingType::Watchtower: size = 2; break;
+        default: size = 3; break;
+    }
+    door_point_y = DOOR_CONSTS[nation][target];
+    door_point_x = 1000000; // computed again
+    // Troop limits at "all" stay at "all"
+    const unsigned maxTroops = getMaxTroopsCt();
+    for(auto& limit : troop_limits)
+    {
+        if(limit >= oldMaxTroops)
+            limit = static_cast<uint8_t>(maxTroops);
+    }
+    world->recalcBQAroundPointBig(pos);
+    // The bigger radius takes land (an occupied building only; a new one takes it with its first soldier)
+    if(!new_built)
+        world->recalcTerritory(*this, TerritoryChangeReason::Build);
+    lookForEnemyBuildings();
+    sendPostMessage(player,
+                    std::make_unique<PostMsgWithBuilding>(getEvMgr().getCurrentGF(), _("Military building upgraded"),
+                                                          PostCategory::Military, *this));
+    if(world->getGameInterface())
+        world->getGameInterface()->GI_UpdateMinimap(pos);
+    regulateTroops();
+    searchCoins();
+    searchArmor();
+}
+
+void nobMilitary::cancelUpgrade()
+{
+    if(!upgrading_)
+        return;
+    BuildingType target;
+    getEvMgr().removeEvent(upgrade_material_event_);
+    getEvMgr().removeEvent(upgrade_build_event_);
+    for(Ware* ware : ordered_upgrade_wares)
+        wareNotNeeded(ware);
+    ordered_upgrade_wares.clear();
+    // Extensions placed for a fortress
+    if(getUpgradeTarget(bldType_, target) && BUILDING_SIZE[target] == BuildingQuality::Castle
+       && getSize() != BuildingQuality::Castle)
+    {
+        for(const Direction dir : {Direction::West, Direction::NorthWest, Direction::NorthEast})
+        {
+            const MapPoint neighbor = world->getNeighbour(pos, dir);
+            if(world->getNO(neighbor)->getType() == NodalObjectType::Extension)
+                world->destroyNO(neighbor);
+        }
+        world->recalcBQAroundPointBig(pos);
+    }
+    upgrading_ = false;
+    upgradeBoards_ = upgradeStones_ = upgradeUsedBoards_ = upgradeUsedStones_ = upgradeProgress_ = 0;
 }

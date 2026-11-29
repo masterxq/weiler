@@ -86,6 +86,27 @@ private:
     std::vector<nofPassiveSoldier*> loadedOrderedTroops;
     std::vector<std::unique_ptr<nofPassiveSoldier>> loadedTroops;
 
+    /// Weiler: upgrade to the next size in place (as in "Die Siedler II - Die nächste Generation"). The full costs
+    /// of the next size are delivered like to a building site; boards build the skeleton, stones the house, then the
+    /// type changes. The soldiers stay inside, more of them come only after the upgrade.
+    bool upgrading_ = false;
+    /// Delivered and not yet used / already used construction material
+    unsigned char upgradeBoards_ = 0, upgradeStones_ = 0, upgradeUsedBoards_ = 0, upgradeUsedStones_ = 0;
+    /// Build steps done (8 per ware, as by the builder)
+    unsigned char upgradeProgress_ = 0;
+    /// Boards and stones on the way here
+    std::list<Ware*> ordered_upgrade_wares;
+    const GameEvent* upgrade_material_event_ = nullptr;
+    const GameEvent* upgrade_build_event_ = nullptr;
+    /// Order missing construction material (again after a while if some is missing)
+    void orderUpgradeMaterial();
+    /// One build step of the upgrade (uses the next ware when needed)
+    void upgradeBuildStep();
+    /// Change the type to the next size once the upgrade is built
+    void finishUpgrade();
+    /// Stop the upgrade (destroyed or captured): orders are cancelled, delivered material is lost
+    void cancelUpgrade();
+
     /// Bestellungen (sowohl Truppen als auch Goldmünzen) zurücknehmen
     void cancelOrders();
     /// Wählt je nach Militäreinstellungen (Verteidigerstärke) einen passenden Soldaten aus
@@ -258,6 +279,21 @@ public:
 
     /// Darf das Militärgebäude abgerissen werden (Abriss-Verbot berücksichtigen)?
     bool isDemolitionAllowed() const;
+
+    /// Weiler: the next bigger military building (false for the fortress)
+    static bool getUpgradeTarget(BuildingType type, BuildingType& target);
+    /// Weiler: is there room for the next size at this place (its own node counted as free)?
+    bool hasRoomForUpgrade() const;
+    /// Weiler: can the upgrade be started now (next size exists and fits, not upgrading or being captured)?
+    bool canUpgrade() const;
+    /// Weiler: start the upgrade to the next size (ignored if canUpgrade() is false)
+    void startUpgrade();
+    bool isUpgrading() const { return upgrading_; }
+    /// Weiler: progress of the upgrade in percent
+    unsigned getUpgradeProgress() const;
+    /// Weiler: delivered boards and stones of the upgrade (used and lying here)
+    unsigned getUpgradeBoards() const { return upgradeBoards_ + upgradeUsedBoards_; }
+    unsigned getUpgradeStones() const { return upgradeStones_ + upgradeUsedStones_; }
 
     void unlinkAggressor(nofAttacker& soldier) override;
 };

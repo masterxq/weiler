@@ -249,6 +249,13 @@ void SetCoinsAllowed::execute(GameWorld& world, uint8_t playerId)
         bld->SetCoinsAllowed(enabled);
 }
 
+void UpgradeMilitary::execute(GameWorld& world, uint8_t playerId)
+{
+    auto* const bld = world.getSpecObj<nobMilitary>(pt_);
+    if(bld && bld->getPlayer() == playerId)
+        bld->startUpgrade();
+}
+
 void SetArmorAllowed::execute(GameWorld& world, uint8_t playerId)
 {
     auto* const bld = world.getSpecObj<nobMilitary>(pt_);

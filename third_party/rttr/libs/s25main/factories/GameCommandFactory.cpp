@@ -92,6 +92,11 @@ bool GameCommandFactory::SetCoinsAllowed(const MapPoint pt, bool enabled)
     return addGC(new gc::SetCoinsAllowed(pt, enabled));
 }
 
+bool GameCommandFactory::UpgradeMilitary(const MapPoint pt)
+{
+    return addGC(new gc::UpgradeMilitary(pt));
+}
+
 bool GameCommandFactory::SetArmorAllowed(const MapPoint pt, bool enabled)
 {
     return addGC(new gc::SetArmorAllowed(pt, enabled));

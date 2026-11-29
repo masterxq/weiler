@@ -12,18 +12,21 @@ struct BQCalculator
 {
     BQCalculator(const World& world) : world(world) {}
 
+    /// ignoreObject (Weiler): as if the node itself were free (room for a bigger building in place of the one there)
     template<typename T_IsOnRoad>
-    BuildingQuality operator()(MapPoint pt, T_IsOnRoad isOnRoad, bool flagOnly = false) const;
+    BuildingQuality operator()(MapPoint pt, T_IsOnRoad isOnRoad, bool flagOnly = false,
+                               bool ignoreObject = false) const;
 
 private:
     const World& world;
 };
 
 template<typename T_IsOnRoad>
-BuildingQuality BQCalculator::operator()(const MapPoint pt, T_IsOnRoad isOnRoad, const bool flagOnly /*= false*/) const
+BuildingQuality BQCalculator::operator()(const MapPoint pt, T_IsOnRoad isOnRoad, const bool flagOnly /*= false*/,
+                                         const bool ignoreObject /*= false*/) const
 {
     // Cannot build on blocking objects
-    if(world.getNO(pt)->getBM() != BlockingManner::None)
+    if(!ignoreObject && world.getNO(pt)->getBM() != BlockingManner::None)
         return BuildingQuality::Nothing;
 
     //////////////////////////////////////////////////////////////////////////

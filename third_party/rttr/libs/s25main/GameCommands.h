@@ -412,6 +412,19 @@ public:
     void execute(GameWorld& world, uint8_t playerId) override;
 };
 
+/// Weiler: upgrade a military building to the next size in place (soldiers stay)
+class UpgradeMilitary : public Coords
+{
+    GC_FRIEND_DECL;
+
+protected:
+    UpgradeMilitary(const MapPoint pt) : Coords(GCType::UpgradeMilitary, pt) {}
+    UpgradeMilitary(Serializer& ser) : Coords(GCType::UpgradeMilitary, ser) {}
+
+public:
+    void execute(GameWorld& world, uint8_t playerId) override;
+};
+
 /// Allow/stop armor delivery to building
 class SetArmorAllowed : public Coords
 {
