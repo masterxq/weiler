@@ -1,0 +1,162 @@
+# Names of the free game world "Spandorf" (village of wooden toys), CC0-1.0 (data/free/LICENSE).
+# Columns (tab separated): kind (building, ware, job, text, ship), enum (enumerator of the core, key of the text
+# (src/engine/Names.h) or, for ships, a running number), de (shown in Weiler), en (English, for mission translations
+# and a later English interface). Ship names replace the names of the core's list (each core name always maps to
+# the same name here, so save games keep their ship names).
+# Game rules are untouched: only the shown names change. Every building, ware and job type of the core and every
+# text needs both names (checked by weiler-datatool names, test free_names). The German names also replace the
+# names of the core translation (the build writes them into free/languages/rttr-de.mo).
+# Rules: short (phone buttons, ring labels), unique, no names of the original game.
+kind	enum	de	en
+building	Headquarters	Stammhaus	Main House
+building	Barracks	Schilderhaus	Sentry Box
+building	Guardhouse	Torhaus	Gatehouse
+building	Watchtower	Wehrturm	Tower
+building	Fortress	Burg	Castle
+building	GraniteMine	Steinstollen	Stone Shaft
+building	CoalMine	Kohlestollen	Coal Shaft
+building	IronMine	Erzstollen	Ore Shaft
+building	GoldMine	Goldstollen	Gold Shaft
+building	LookoutTower	Ausguck	Lookout
+building	Catapult	Schleuderturm	Sling Tower
+building	Woodcutter	Fällerhütte	Feller's Hut
+building	Fishery	Anglerhütte	Angler's Hut
+building	Quarry	Steinbruch	Quarry
+building	Forester	Baumschule	Tree Nursery
+building	Slaughterhouse	Metzgerei	Butchery
+building	Hunter	Jagdhütte	Hunting Lodge
+building	Brewery	Brauserei	Fizz Works
+building	Armory	Waffenschmiede	Weaponsmith
+building	Metalworks	Werkzeugstube	Toolshop
+building	Ironsmelter	Schmelzhütte	Smeltery
+building	PigFarm	Schweinestall	Pigsty
+building	Storehouse	Vorratshaus	Depot
+building	Mill	Windmühle	Windmill
+building	Bakery	Backstube	Bakehouse
+building	Sawmill	Sägerei	Sawyer's
+building	Mint	Talerpresse	Coin Press
+building	Well	Brunnen	Well
+building	Shipyard	Bootswerft	Boatyard
+building	Farm	Kornhof	Grain Farm
+building	DonkeyBreeder	Eselhof	Donkey Farm
+building	HarborBuilding	Hafen	Harbour
+# Buildings of addons (not used by Weiler)
+building	Skinner	Abdeckerei	Skinnery
+building	Vineyard	Weinberg	Vineyard
+building	Winery	Kelterei	Press House
+building	Temple	Tempel	Temple
+building	Tannery	Gerberei	Tannery
+building	LeatherWorks	Sattlerei	Saddlery
+building	Charburner	Meiler	Charcoal Pile
+ware	Beer	Brause	Fizz
+ware	Tongs	Zange	Tongs
+ware	Hammer	Hammer	Hammer
+ware	Axe	Axt	Axe
+ware	Saw	Säge	Saw
+ware	PickAxe	Hacke	Pick
+ware	Shovel	Schaufel	Shovel
+ware	Crucible	Tiegel	Crucible
+ware	RodAndLine	Angel	Rod
+ware	Scythe	Sense	Scythe
+ware	WaterEmpty	Eimer	Bucket
+ware	Water	Wasser	Water
+ware	Cleaver	Hackmesser	Cleaver
+ware	Rollingpin	Nudelholz	Rolling Pin
+ware	Bow	Bogen	Bow
+ware	Boat	Boot	Boat
+ware	Sword	Säbel	Sabre
+ware	Iron	Eisen	Iron
+ware	Flour	Mehl	Flour
+ware	Fish	Fisch	Fish
+ware	Bread	Brot	Bread
+ware	ShieldRomans	Schild	Shield
+ware	ShieldVikings	Schild	Shield
+ware	ShieldAfricans	Schild	Shield
+ware	ShieldJapanese	Schild	Shield
+ware	Wood	Stämme	Logs
+ware	Boards	Bretter	Planks
+ware	Stones	Bausteine	Blocks
+ware	Grain	Korn	Grain
+ware	Coins	Taler	Thalers
+ware	Gold	Gold	Gold
+ware	IronOre	Erz	Ore
+ware	Coal	Kohle	Coal
+ware	Meat	Fleisch	Meat
+ware	Ham	Schwein	Pig
+# Wares of addons (not used by Weiler)
+ware	Grapes	Trauben	Grapes
+ware	Wine	Saft	Juice
+ware	Skins	Felle	Furs
+ware	Leather	Leder	Leather
+ware	Armor	Rüstung	Armour
+job	Helper	Träger	Porter
+job	Woodcutter	Fäller	Feller
+job	Fisher	Angler	Angler
+job	Forester	Gärtner	Gardener
+job	Carpenter	Säger	Sawyer
+job	Stonemason	Steinmetz	Mason
+job	Hunter	Jäger	Hunter
+job	Farmer	Bauer	Farmer
+job	Miller	Müller	Miller
+job	Baker	Bäcker	Baker
+job	Butcher	Metzger	Butcher
+job	Miner	Hauer	Miner
+job	Brewer	Brausemacher	Fizzmaker
+job	PigBreeder	Schweinehirt	Swineherd
+job	DonkeyBreeder	Eselhirt	Donkey Herd
+job	IronFounder	Schmelzer	Smelter
+job	Minter	Talermacher	Coiner
+job	Metalworker	Werkzeugmacher	Toolmaker
+job	Armorer	Waffenschmied	Weaponsmith
+job	Builder	Zimmerer	Builder
+job	Planer	Ebner	Leveller
+job	Private	Rekrut	Recruit
+job	PrivateFirstClass	Wächter	Guard
+job	Sergeant	Veteran	Veteran
+job	Officer	Hauptmann	Captain
+job	General	Marschall	Marshal
+job	Geologist	Schürfer	Prospector
+job	Shipwright	Bootsbauer	Boatwright
+job	Scout	Kundschafter	Scout
+job	PackDonkey	Packesel	Pack Donkey
+job	BoatCarrier	Fährmann	Ferryman
+# Jobs of addons (not used by Weiler)
+job	CharBurner	Köhler	Charcoal Burner
+job	Winegrower	Winzer	Vine Grower
+job	Vintner	Kelterer	Presser
+job	TempleServant	Tempeldiener	Temple Keeper
+job	Skinner	Abdecker	Skinner
+job	Tanner	Gerber	Tanner
+job	LeatherWorker	Sattler	Saddler
+# Texts of the interface that name things of the world
+text	Granite	Steinklotz	Rock
+text	MineSite	Stollen	Shaft
+text	Coins	Taler	Thalers
+text	TutorialBuild	Tippe auf einen freien Bauplatz und wähle im Kreismenü ein Gebäude, zum Beispiel die Fällerhütte.	Tap a free building site and choose a building in the ring menu, for example the Feller's Hut.
+text	HelpBuildSites	Dreieck: kleines Gebäude, Haus mit Schornstein: mittleres, Burg: großes, Hacke: Stollen.	Triangle: small building, house with chimney: medium, castle: large, pick: shaft.
+text	HelpMessages	Eine Meldung antippen springt zum Ort. Der Haus-Knopf springt zuerst zur neuesten Meldung, dann reihum zu Stammhaus und Vorratshäusern. Im Postbuch filtern und löschen.	Tapping a message jumps to its place. The house button jumps to the newest message first, then in turn to the main house and the depots. Filter and delete in the post book.
+text	HelpKeys	Leertaste Pause, +/- Tempo, F5/F9 Schnellspeichern/-laden, B Bauplätze, M Karte, H Stammhaus, N Nachrichten, P Gebäudenamen.	Space pause, +/- speed, F5/F9 quick save/load, B building sites, M map, H main house, N messages, P building names.
+ship	1	Nussschale	Nutshell
+ship	2	Korken	Cork
+ship	3	Hobelspan	Wood Shaving
+ship	4	Kreisel	Spinning Top
+ship	5	Murmel	Marble
+ship	6	Fingerhut	Thimble
+ship	7	Zwirnrolle	Cotton Reel
+ship	8	Klötzchen	Little Block
+ship	9	Rindenboot	Bark Boat
+ship	10	Löwenzahn	Dandelion
+ship	11	Seifenblase	Soap Bubble
+ship	12	Ahornsame	Maple Seed
+ship	13	Kastanie	Chestnut
+ship	14	Eichel	Acorn
+ship	15	Tannenzapfen	Pine Cone
+ship	16	Holzlöffel	Wooden Spoon
+ship	17	Brummkreisel	Humming Top
+ship	18	Schaukelpferd	Rocking Horse
+ship	19	Hampelmann	Jumping Jack
+ship	20	Steckenpferd	Hobby Horse
+ship	21	Jo-Jo	Yo-Yo
+ship	22	Windrad	Pinwheel
+ship	23	Pfeffermühle	Pepper Mill
+ship	24	Wäscheklammer	Clothes Peg

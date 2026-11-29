@@ -11,6 +11,9 @@ install(FILES gamedata.list DESTINATION ${WEILER_INSTALL_DATADIR})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/rttr/data/RTTR/ DESTINATION ${WEILER_INSTALL_DATADIR}/RTTR
         PATTERN languages EXCLUDE)
 
+# Free game world "Spandorf" (generated at build time)
+add_subdirectory(free)
+
 install(PROGRAMS ${PROJECT_SOURCE_DIR}/tools/weiler-pack-data DESTINATION ${WEILER_INSTALL_BINDIR})
 install(FILES man/weiler.6 man/weiler-pack-data.6 DESTINATION ${CMAKE_INSTALL_MANDIR}/man6)
 

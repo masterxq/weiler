@@ -1,0 +1,53 @@
+# Free game world "Spandorf": German messages of the core with the names of the free world, CC0-1.0
+# (data/free/LICENSE). Only messages that Weiler shows and whose German text of the RTTR translation names
+# buildings, wares or jobs. The names themselves (building, ware and job names of the core, e.g. in "New building
+# type:") are generated from data/free/theme/names.tsv by weiler-datatool names.
+# Merged at build time before them, weiler-de.po and rttr-de.po (msgcat --use-first) into
+# free/languages/rttr-de.mo, which Weiler binds in the free world.
+msgid ""
+msgstr ""
+"Project-Id-Version: Weiler free game world\n"
+"PO-Revision-Date: 2026-11-25 00:00+0000\n"
+"Last-Translator: Weiler contributors\n"
+"Language-Team: German\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: de\n"
+
+# buildings/nobHarborBuilding.cpp
+msgid "New harbor building finished"
+msgstr "Neuer Hafen fertiggestellt"
+
+# figures/nofAttacker.cpp
+msgid "This harbor building was destroyed"
+msgstr "Dieser Hafen wurde zerstört!"
+
+msgid "Our headquarters was destroyed!"
+msgstr "Unser Stammhaus wurde zerstört!"
+
+# buildings/nobStorehouse.cpp
+msgid "New storehouse finished"
+msgstr "Ein Vorratshaus ist fertig"
+
+# buildings/nobMilitary.cpp
+msgid "A catapult is firing upon us!"
+msgstr "Wir werden von einem Schleuderturm beschossen!"
+
+# figures/nofScout_LookoutTower.cpp
+msgid "Lookout-tower occupied"
+msgstr "Ausguck besetzt"
+
+# figures/nofGeologist.cpp
+msgid "Found iron ore"
+msgstr "Erz gefunden."
+
+msgid "Found granite"
+msgstr "Stein gefunden."
+
+# buildings/nobUsual.cpp
+msgid "This mine is exhausted"
+msgstr "Dieser Stollen ist erschöpft"
+
+msgid "No more stones in range"
+msgstr "Keine Steinklötze mehr in Reichweite"

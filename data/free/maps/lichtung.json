@@ -1,0 +1,29 @@
+{
+ "id": "lichtung",
+ "comment": "'Lichtung': a small map for the introduction and quick games (one or two players). Two clearings in the forest, divided by a belt of forest and a pond in the middle; symmetric by a half turn, so both players find the same. The features describe the upper half around player 0: meadow with room for many buildings, stone blocks close by, a small hill (coal, ore, granite, a little gold) at the coast.",
+ "seed": 4848,
+ "size": 48,
+ "author": "Weiler",
+ "symmetry": "rotate2",
+ "terrain": {"base": 14, "hills": 2.0, "hill_scale": 14, "water_level": 9, "beach": "steppe", "border": 3},
+ "trees": {"scatter": 0.03, "species": {"oak": 3, "birch": 2, "cherry": 1}},
+ "animals": {"density": 0.008, "species": {"rabbit": 3, "deer": 2, "stag": 1, "fox": 1}, "ducks": 0.03},
+ "maps": [
+  {"id": "lichtung", "file": "S2/DATA/MAPS4/LICHTUNG.WLD", "title": "Lichtung", "hqs": [[13, 17]], "mirror_hqs": true}
+ ],
+ "features": [
+  {"type": "land", "at": [24, 24], "radius": [21, 19], "noise": 0.15, "noise_scale": 8},
+  {"type": "water", "name": "Teich", "at": [24, 24], "radius": [4.5, 2.6], "angle": -35, "noise": 0.15},
+  {"type": "mountain", "name": "Hügel", "at": [22, 6], "radius": [6.5, 3.2], "height": 16, "noise": 0.12,
+   "resources": {"coal": 3, "iron": 3, "granite": 2, "gold": 0.7}},
+  {"type": "forest", "name": "Waldgürtel", "path": [[24, 24], [31, 15], [35, 8]], "width": 3.5, "density": 0.8,
+   "species": {"oak": 3, "birch": 2, "pine": 1}},
+  {"type": "forest", "at": [7, 10], "radius": [5, 5], "density": 0.8, "species": {"oak": 2, "birch": 2, "fir": 1}},
+  {"type": "forest", "at": [5, 24], "radius": [3.5, 6], "density": 0.75, "species": {"birch": 2, "cherry": 1}},
+  {"type": "stones", "name": "Steine", "at": [20, 21], "radius": 2.3, "density": 0.6, "size": [3, 6]},
+  {"type": "stones", "at": [8, 18], "radius": 1.8, "density": 0.5, "size": [2, 5]},
+  {"type": "patch", "terrain": "flowers", "at": [14, 23], "radius": 3},
+  {"type": "animals", "at": [7, 10], "radius": 5, "density": 0.04},
+  {"type": "animals", "path": [[24, 24], [31, 15]], "width": 3, "density": 0.03}
+ ]
+}

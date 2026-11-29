@@ -1,0 +1,41 @@
+{
+ "id": "sp01",
+ "comment": "Level 1 'Erste Späne': an island with meadow in the middle, forest in the north-west, stone blocks in the east, a small mountain range in the north (coal, ore, granite, a little gold; rich coal (west) and ore (middle) on its southern rim, granite in the east, so that the first shafts of the mission last), a lake in the south with fish, rabbits and deer. The free play variant has two headquarters (west, south-east), a second stone field in the west and a hill on the south-eastern peninsula.",
+ "seed": 1101,
+ "size": 64,
+ "author": "Weiler",
+ "terrain": {"base": 14, "hills": 2.5, "hill_scale": 16, "water_level": 9, "beach": "steppe"},
+ "trees": {"scatter": 0.03, "species": {"oak": 3, "birch": 2, "cherry": 1}},
+ "animals": {"density": 0.006, "species": {"rabbit": 3, "deer": 2, "stag": 1}, "ducks": 0.03},
+ "maps": [
+  {"id": "sp01", "file": "campaigns/spandorf/SP01.WLD", "title": "Erste Späne", "hqs": [[31, 34]]},
+  {"id": "sp01frei", "file": "S2/DATA/MAPS4/SPAENE.WLD", "title": "Erste Späne (frei)", "hqs": [[16, 31], [47, 43]]}
+ ],
+ "features": [
+  {"type": "land", "name": "Insel", "at": [32, 35], "radius": [24, 18], "noise": 0.2, "noise_scale": 11},
+  {"type": "land", "at": [30, 19], "radius": [17, 10], "angle": -6, "noise": 0.2, "noise_scale": 9},
+  {"type": "land", "at": [50, 49], "radius": [9, 5], "angle": 28, "noise": 0.25},
+  {"type": "water", "name": "Bucht", "at": [10, 43], "radius": [4.5, 3], "angle": 20, "noise": 0.2},
+  {"type": "water", "name": "See", "at": [30, 47], "radius": [6.5, 3.6], "angle": -8, "noise": 0.15},
+  {"type": "mountain", "name": "Nordberge", "at": [31, 15], "radius": [12, 5], "angle": 4, "height": 22,
+   "noise": 0.15, "resources": {"coal": 4, "iron": 3.5, "granite": 2, "gold": 0.8}},
+  {"type": "mountain", "name": "Südosthügel", "at": [55, 50], "radius": [4.5, 3], "angle": 28, "height": 14,
+   "noise": 0.12, "resources": {"coal": 3, "iron": 3, "granite": 2}, "only": ["sp01frei"]},
+  {"type": "forest", "name": "Nordwald", "at": [16, 23], "radius": [8, 6.5], "density": 0.8,
+   "species": {"oak": 3, "birch": 2, "pine": 2}},
+  {"type": "forest", "at": [17, 46], "radius": [5, 4], "density": 0.6, "species": {"birch": 2, "cherry": 1}},
+  {"type": "forest", "at": [47, 49], "radius": [6, 3.5], "angle": 25, "density": 0.6, "species": {"oak": 1, "fir": 1}},
+  {"type": "stones", "name": "Steinklötze", "at": [50, 29], "radius": [5, 4.5], "density": 0.55, "size": [3, 6]},
+  {"type": "stones", "at": [39, 29], "radius": 2.5, "density": 0.5, "size": [3, 5]},
+  {"type": "stones", "at": [22, 28], "radius": [3.5, 3], "density": 0.55, "size": [3, 6], "only": ["sp01frei"]},
+  {"type": "patch", "terrain": "flowers", "at": [40, 42], "radius": 3.5},
+  {"type": "animals", "at": [16, 23], "radius": 8, "density": 0.035},
+  {"type": "animals", "at": [30, 43], "radius": [10, 4], "density": 0.03, "species": {"rabbit": 2, "deer": 2}},
+  {"type": "deposit", "name": "Kohleflöz", "at": [25, 19], "radius": [6, 3.5], "angle": 4, "resource": "coal",
+   "amount": [6, 7], "only": ["sp01"]},
+  {"type": "deposit", "name": "Erzader", "at": [33, 18], "radius": [4.5, 3.5], "angle": 4, "resource": "iron",
+   "amount": [6, 7], "only": ["sp01"]},
+  {"type": "deposit", "name": "Granitkuppe", "at": [39, 16], "radius": [4, 3], "resource": "granite",
+   "amount": [5, 7], "only": ["sp01"]}
+ ]
+}

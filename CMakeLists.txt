@@ -53,6 +53,8 @@ set(WEILER_INSTALL_DATADIR "${CMAKE_INSTALL_DATADIR}/weiler" CACHE STRING
 # Development builds find the program data in the source and build tree. Packages turn this off, the installed
 # program then contains no path of the build machine and finds its data next to itself.
 option(WEILER_SOURCE_PATHS "Find the program data in the source and build tree (development builds)" ON)
+# Free game world "Spandorf" (tools/freedata, data/free): generated at build time, needs python3 with numpy and PIL
+option(WEILER_FREE_DATA "Build and install the free game world (generated, replaces the data of the Gold Edition)" ON)
 
 include(CTest)
 
