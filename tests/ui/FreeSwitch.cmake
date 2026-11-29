@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Switching the game data while the program runs (ui/free_switch.txt): settings and running game. The three
+# "game dump" blocks (before the switch, after it, after switching back) must be equal: same game frame, same
+# buildings and soldiers of every player.
+# Variables: WEILER (program), DATA (original game data), FREE (free world, its S2 folder), WORK, SCRIPT
+
+if(NOT EXISTS "${DATA}/DATA/RESOURCE.DAT")
+    message(STATUS "Game data not found in '${DATA}', skipping")
+    return()
+endif()
+if(NOT EXISTS "${FREE}/FREEDATA.INI")
+    message(FATAL_ERROR "Free game world not found in '${FREE}'")
+endif()
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}/shots" "${WORK}/userdata")
+file(WRITE "${WORK}/userdata/settings.ini" "tutorial.done=1\n")
+set(ENV{WEILER_USERDATA} "${WORK}/userdata")
+set(ENV{WEILER_FREE_DATA} "${FREE}")
+set(ENV{SDL_VIDEO_DRIVER} offscreen)
+set(ENV{SDL_AUDIO_DRIVER} dummy)
+execute_process(COMMAND "${WEILER}" --data "${DATA}" --size 1080x2400 --scale 3 --script "${SCRIPT}"
+                WORKING_DIRECTORY "${WORK}" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err
+                TIMEOUT 900)
+file(WRITE "${WORK}/output.log" "${out}\n${err}")
+string(REGEX MATCHALL "(\\[script\\] FAIL|Error during saving|Could not start the game|Could not load the game data|ließ sich nicht laden)[^\n]*"
+       fails "${out}\n${err}")
+if(NOT rc EQUAL 0 OR fails)
+    string(REPLACE ";" "\n" fails "${fails}")
+    message(FATAL_ERROR "${SCRIPT} failed (exit code ${rc}):\n${fails}\nLog: ${WORK}/output.log")
+endif()
+# Dumps: one "GF" line and one line per player each
+string(REGEX MATCHALL "\\[script\\] (GF|player) [^\n]*" lines "${out}")
+set(dumps "")
+set(cur "")
+foreach(l IN LISTS lines)
+    if(l MATCHES "^\\[script\\] GF" AND NOT cur STREQUAL "")
+        list(APPEND dumps "${cur}")
+        set(cur "")
+    endif()
+    string(APPEND cur "${l}|")
+endforeach()
+list(APPEND dumps "${cur}")
+list(LENGTH dumps n)
+if(NOT n EQUAL 3)
+    message(FATAL_ERROR "expected 3 game dumps, found ${n}\nLog: ${WORK}/output.log")
+endif()
+list(GET dumps 0 d0)
+list(GET dumps 1 d1)
+list(GET dumps 2 d2)
+if(NOT d0 STREQUAL d1 OR NOT d0 STREQUAL d2)
+    message(FATAL_ERROR "game state changed by switching:\n${d0}\n${d1}\n${d2}")
+endif()
+string(REGEX MATCHALL "Game data: [^\n]*" switches "${out}")
+list(LENGTH switches ns)
+message(STATUS "free_switch: ok, ${ns} data set changes, game state kept (${d0}), screenshots in ${WORK}/shots")

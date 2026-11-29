@@ -13,6 +13,21 @@ wait 15
 tap ui:ring:Holzfäller
 wait 30
 game expect connected
-game ff 30000
+game findbq medium hq min=8
+game center found
+wait 3
+tap found:
+wait 15
+tap ui:ring:Baracke
+wait 30
+game ff 12000
+tap found:
+wait 15
+tap ui:Ausbauen_zu_Wachstube
+wait 10
+tap ui:OK
+wait 5
+game ff 18000
+game expect bld Wachstube
 wait 2
 quit

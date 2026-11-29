@@ -1,0 +1,89 @@
+# Switching between the original data and the free world without a restart: in the settings (the menu background
+# changes) and in a running game (saved, switched, loaded: same game frame and buildings, compared by
+# FreeSwitch.cmake from the "game dump" lines), the names follow the world. Start: original data, main menu
+# (FreeSwitch.cmake).
+waitfor backdrop: 3000
+sec 2
+game expect dataset original
+shot shots/fs_menu_gold.png
+tap ui:Einstellungen
+wait 15
+tap ui:Spandorf_(frei)
+wait 10
+game expect dataset free
+shot shots/fs_settings_free.png
+tap ui:icon:Back
+wait 10
+waitfor backdrop: 3000
+sec 2
+shot shots/fs_menu_free.png
+tap ui:Neues_Spiel
+wait 15
+tap ui:Spiel_starten
+waitfor ui:icon:Menu 1200
+game findbq small hq 3
+wait 2
+tap found:
+wait 15
+tap ui:ring:Fällerhütte
+wait 10
+game ff 3000
+wait 10
+tap ui:icon:Pause
+wait 5
+shot shots/fs_game_free.png
+game dump
+tap ui:icon:Menu
+wait 15
+tap ui:Speichern
+wait 15
+tap ui:Platz_1
+wait 15
+tap ui:icon:Menu
+wait 15
+shot shots/fs_gamemenu.png
+tap ui:Spielwelt
+wait 10
+shot shots/fs_confirm.png
+tap ui:OK
+wait 30
+waitfor ui:icon:Menu 1200
+wait 10
+shot shots/fs_game_gold.png
+game dump
+# Names follow the world: those of the original data here, those of the free world after switching back
+game findbq small hq 3
+wait 2
+tap found:
+waitfor ui:ring:Holzfäller 30
+wait 1
+tap ui:icon:Close
+wait 5
+tap ui:icon:Menu
+wait 15
+tap ui:Laden
+wait 15
+shot shots/fs_load_badge.png
+key Escape
+wait 10
+key Escape
+wait 10
+tap ui:icon:Menu
+wait 15
+tap ui:Spielwelt
+wait 10
+tap ui:OK
+wait 30
+waitfor ui:icon:Menu 1200
+wait 10
+shot shots/fs_game_free2.png
+game dump
+game findbq small hq 3
+wait 2
+tap found:
+waitfor ui:ring:Fällerhütte 30
+wait 1
+shot shots/fs_names_free2.png
+tap ui:icon:Close
+wait 5
+quit

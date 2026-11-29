@@ -1,0 +1,20 @@
+wait 20
+game expect missing
+game expect free
+shot shots/d4_free.png
+tap ui:Freie_Spielwelt_*
+waitfor ui:Kampagne 1200
+game expect dataset free
+shot shots/d4_menu.png
+tap ui:Einstellungen
+wait 15
+shot shots/d4_settings.png
+tap ui:Gold_Edition_einrichten
+wait 10
+game expect missing
+game expect nofree
+shot shots/d4_setup_menu.png
+tap ui:Zurück
+waitfor ui:Kampagne 600
+game expect dataset free
+quit

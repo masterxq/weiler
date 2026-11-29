@@ -4,17 +4,20 @@
 # land), came back and were sent out again one by one for hours. Workers at work (stonemasons, woodcutters,
 # geologists) may leave the territory as in the original. No figure may walk to an object of another player.
 # Run twice: same result.
-# Variables: HEADLESS (program), DATA (game data), WORK (work folder)
+# Variables: HEADLESS (program), DATA (game data), WORK (work folder), MAP (default KARTE01)
 
 if(NOT EXISTS "${DATA}/DATA/RESOURCE.DAT")
     message(STATUS "Game data not found in '${DATA}', skipping")
     return()
 endif()
+if(NOT MAP)
+    set(MAP DATA/MAPS4/KARTE01.WLD)
+endif()
 file(MAKE_DIRECTORY "${WORK}")
 set(ENV{WEILER_USERDATA} "${WORK}/userdata")
 
 function(run_watch outVar)
-    execute_process(COMMAND "${HEADLESS}" --data "${DATA}" --map DATA/MAPS4/KARTE01.WLD --human --ais 2 --seed 7
+    execute_process(COMMAND "${HEADLESS}" --data "${DATA}" --map "${MAP}" --human --ais 2 --seed 7
                             --minutes 30 --foreign --send-out 11 5
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)

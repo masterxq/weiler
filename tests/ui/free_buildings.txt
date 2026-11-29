@@ -1,0 +1,101 @@
+# Buildings of the free world (AP10): every building type placed next to the HQ with "game place" (military first, so
+# that the land grows), building sites at different stages, then the village and close-ups. Without water nearby on
+# Vier Winde the angler's hut, boatyard and harbour are not placed (Zwei Ufer: "game seafaring").
+# Start: --map DATA/MAPS4/VIERWIND.WLD --ais 1 --reveal
+wait 10
+game findbq large min=5 mil
+game place Burg
+game findbq medium min=5 mil
+game place Wehrturm
+game findbq small min=5 mil
+game place Torhaus
+game findbq small min=5 mil
+game place Schilderhaus
+game ff 3000
+game findbq large min=2
+game place Kornhof
+game findbq large min=2
+game place Schweinestall
+game findbq large min=2
+game place Eselhof
+game findbq medium min=2
+game place Sägerei
+game findbq medium min=2
+game place Windmühle
+game findbq medium min=2
+game place Backstube
+game findbq medium min=2
+game place Brauserei
+game findbq medium min=2
+game place Metzgerei
+game findbq medium min=2
+game place Schmelzhütte
+game findbq medium min=2
+game place Waffenschmiede
+game findbq medium min=2
+game place Werkzeugstube
+game findbq medium min=2
+game place Talerpresse
+game findbq medium min=2
+game place Vorratshaus
+game findbq medium min=2
+game place Schleuderturm
+game findbq small min=2
+game place Fällerhütte
+game findbq small min=2
+game place Baumschule
+game findbq small min=2
+game place Steinbruch
+game findbq small min=2
+game place Jagdhütte
+game findbq small min=2
+game place Brunnen
+game findbq small min=2
+game place Ausguck
+game findbq mine
+game place Steinstollen
+game findbq mine
+game place Kohlestollen
+game findbq mine
+game place Erzstollen
+game findbq mine
+game place Goldstollen
+game ff 6000
+game findbq small min=4
+game place Fällerhütte site
+game ff 700
+game findbq medium min=4
+game place Sägerei site
+game ff 700
+game findbq large min=4
+game place Kornhof site
+game ff 700
+game center hq
+game zoom 1.4
+wait 5
+shot shots/free_village.png
+game zoom 2.4
+wait 5
+shot shots/free_village_near.png
+game zoom 3.6
+game center bld:Burg
+wait 3
+shot shots/free_b_Burg.png
+game center bld:Windmühle
+wait 3
+shot shots/free_b_Windmühle.png
+game center bld:Schweinestall
+wait 3
+shot shots/free_b_Schweinestall.png
+game center bld:Eselhof
+wait 3
+shot shots/free_b_Eselhof.png
+game center bld:Kohlestollen
+wait 3
+shot shots/free_b_Kohlestollen.png
+game center bld:Fällerhütte#1
+wait 3
+shot shots/free_b_Fällerhütte.png
+game center bld:Kornhof#1
+wait 3
+shot shots/free_b_Kornhof.png

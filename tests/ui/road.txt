@@ -112,4 +112,19 @@ game expect noroad
 game ff 10
 game expect flags 0
 game setting road.dragbuild 2
+log 7: a road ending on another road without flag: a flag is set there and splits that road
+game findroad flag
+wait 3
+game mark
+tap hqflag:
+wait 10
+tap ui:ring:Straße
+wait 5
+tap found:
+wait 5
+game expect noroad
+game ff 10
+game expect flagat found
+game expect flags 1
+shot shots/r_join.png
 quit

@@ -1,0 +1,205 @@
+# Campaign of the free world "Spandorf" (test free_ui_campaign): the campaign list, chapter 1 played through with the
+# test hooks (buildings placed by "game place", deposits found by "findbq mine res=..."), every goal message, the
+# chapter marked as done; chapter 2 with the seafaring of the interface: boatyard switched to ships in its sheet,
+# expedition prepared in the harbour sheet, the waiting ship steered in its sheet and a colony founded on the gold
+# island, then gold, thalers and the land bridge (veterans added by "game stock") until the campaign is complete.
+wait 20
+tap ui:Kampagne
+wait 15
+tap ui:Kapitel_1
+sec 3
+tap ui:OK
+wait 10
+game findbq small near=tree
+game place Fällerhütte
+game findbq small near=tree min=3
+game place Baumschule
+game findbq medium
+game place Sägerei
+game ff 15000
+wait 10
+shot shots/sp01_03_goal1.png
+game dump
+tap ui:OK
+wait 5
+game findbq small near=granite
+game place Steinbruch
+game ff 12000
+wait 10
+shot shots/sp01_04_goal2.png
+tap ui:OK
+wait 5
+game findbq small near=water
+game place Anglerhütte
+game findbq small min=4
+game place Jagdhütte
+game ff 300
+wait 10
+shot shots/sp01_05_goal3.png
+tap ui:OK
+wait 5
+game findbq small from=31,22
+game place Schilderhaus
+game ff 4000
+game findbq small from=20,21
+game place Schilderhaus
+game ff 4000
+game findbq flag from=31,16
+game flag
+game geologist
+game ff 6000
+wait 10
+shot shots/sp01_06_goal4.png
+tap ui:OK
+wait 5
+game findbq mine res=coal
+game place Kohlestollen
+game findbq mine res=iron
+game place Erzstollen
+game findbq mine res=iron min=3
+game place Erzstollen
+game findbq medium from=31,28
+game place Schmelzhütte
+game ff 40000
+wait 10
+shot shots/sp01_07_goal5.png
+game dump
+tap ui:OK
+wait 5
+game findbq medium from=34,36
+game place Werkzeugstube
+game ff 300
+wait 10
+shot shots/sp01_08_goal6.png
+tap ui:OK
+wait 5
+game findbq large from=24,40
+game place Kornhof
+game findbq medium from=36,38
+game place Windmühle
+game findbq small from=36,40
+game place Brunnen
+game findbq medium from=38,36
+game place Backstube
+game ff 40000
+wait 10
+shot shots/sp01_09_won.png
+tap ui:OK
+wait 5
+tap ui:icon:Menu
+wait 10
+tap ui:Hauptmenü
+wait 10
+tap ui:OK
+wait 20
+tap ui:Kampagne
+wait 15
+shot shots/list_done.png
+tap ui:Kapitel_2
+sec 3
+shot shots/sp02_02_sp02_start.png
+tap ui:OK
+wait 10
+game findbq small from=31,55
+game place Torhaus
+game ff 3000
+game findbq small from=30,49
+game place Schilderhaus
+game ff 3000
+game findbq small from=27,60
+game place Schilderhaus
+game ff 3000
+game findbq harbor
+game place Hafen
+game findbq medium near=water from=found
+game place Bootswerft
+game ff 300
+wait 10
+shot shots/sp02_03_goal1.png
+tap ui:OK
+wait 5
+tap bld:Bootswerft
+wait 10
+tap ui:Schiffe
+wait 10
+shot shots/sp02_04_yard.png
+game seek ship 30000
+wait 5
+shot shots/sp02_05_ship.png
+tapopt ui:icon:Close
+wait 5
+game center bld:Hafen
+wait 3
+tap bld:Hafen
+wait 10
+labels
+tap ui:Expedition_vorbereiten
+wait 10
+shot shots/sp02_06_harbor.png
+tap ui:icon:Close
+wait 5
+game seek expedition 30000
+wait 10
+tap ship:
+wait 10
+labels
+shot shots/sp02_07_shipsheet.png
+tapfirst ui:Südost ui:Ost ui:Nordost
+wait 5
+game ff 300
+game seek expedition 10000
+game ff 50
+wait 10
+tapopt ui:icon:Close
+wait 5
+tap ship:
+wait 10
+labels
+shot shots/sp02_08_atisland.png
+tap ui:Kolonie_gründen
+game ff 600
+wait 10
+shot shots/sp02_09_colony.png
+tap ui:OK
+wait 5
+game center 42,59
+wait 5
+shot shots/sp02_10_island.png
+game findbq mine res=gold from=48,55
+game place Goldstollen
+game findbq mine res=coal from=48,55
+game place Kohlestollen
+game findbq medium from=44,61
+game place Talerpresse
+game ff 30000
+wait 10
+shot shots/sp02_11_goal3.png
+tapopt ui:OK
+wait 5
+game stock job 23 3
+game findbq small from=27,40
+game place Schilderhaus
+game ff 2500
+game findbq small from=28,33
+game place Schilderhaus
+game ff 2500
+game findbq small from=29,26
+game place Schilderhaus
+game ff 2500
+game findbq small from=30,19
+game place Schilderhaus
+game ff 2500
+game findbq small from=31,13
+game place Schilderhaus
+game ff 2500
+game findbq small from=37,12
+game place Schilderhaus
+game ff 4000
+wait 10
+shot shots/sp02_12_won.png
+tap ui:OK
+wait 5
+game center 40,12
+wait 5
+shot shots/sp02_13_bridge.png
+quit

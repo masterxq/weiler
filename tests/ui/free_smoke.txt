@@ -1,0 +1,44 @@
+# Free game world (build/freedata/free/S2): the world, figures and the build ring are drawn, a building can be
+# placed and connected; the names of the free world are shown (ring, store, inventory, tools; the names of the
+# original data are checked by grids.txt). Start: --map DATA/MAPS4/VIERWIND.WLD --ais 1
+wait 20
+shot shots/free_world.png
+game findbq small hq 3
+wait 2
+tap found:
+wait 15
+shot shots/free_ring.png
+tap ui:ring:Fällerhütte
+wait 10
+drag foundflag: hqflag: 40 20
+wait 10
+game expect connected
+game ff 1500
+wait 2
+shot shots/free_figures.png
+game center hq
+wait 3
+tap bld:Stammhaus
+wait 20
+tap ui:Stämme
+wait 10
+shot shots/free_store.png
+key Escape
+wait 5
+tap ui:icon:Menu
+wait 20
+tap ui:Wirtschaft
+wait 20
+tap ui:Inventar
+wait 20
+tap ui:Bausteine
+wait 10
+shot shots/free_inv.png
+key Escape
+wait 5
+tap ui:Werkzeugproduktion
+wait 20
+tap ui:Hacke
+wait 10
+shot shots/free_tools.png
+quit

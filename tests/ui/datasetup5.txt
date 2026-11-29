@@ -1,0 +1,9 @@
+wait 20
+waitfor ui:Kampagne 1200
+game expect dataset free
+sec 6
+shot shots/d5_menu.png
+tap ui:Neues_Spiel
+wait 15
+shot shots/d5_newgame.png
+quit

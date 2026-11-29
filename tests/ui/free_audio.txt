@@ -1,0 +1,152 @@
+# Audio mix of the free world (AP14): a settlement at work heard up close, a busy overview, field workers, a fight.
+# Run with WEILER_AUDIO_WAV=<mix.wav> (FreeAudio.cmake): the mix and its event list (<mix.wav>.events) are analysed
+# by tools/freedata/soundreport.py (no clipping, every effect class heard, no single effect dominating).
+# Start: --map DATA/MAPS4/VIERWIND.WLD --ais 1 --reveal
+wait 10
+game findbq small hq 3
+wait 2
+tap found:
+wait 15
+tap ui:ring:Fällerhütte
+wait 30
+game findbq large min=5 mil
+game place Burg
+game findbq medium min=5 mil
+game place Wehrturm
+game findbq small min=5 mil
+game place Torhaus
+game findbq small min=5 mil
+game place Schilderhaus
+game ff 3000
+game stock ware 22 60
+game stock ware 23 60
+game stock ware 24 60
+game stock ware 27 40
+game stock ware 18 30
+game stock ware 11 40
+game stock ware 30 30
+game stock ware 31 40
+game stock ware 17 30
+game stock ware 29 20
+game stock ware 33 20
+game stock ware 19 30
+game stock ware 20 30
+game stock ware 32 20
+game stock job 1 4
+game stock job 3 4
+game stock job 4 4
+game stock job 5 4
+game stock job 6 4
+game stock job 7 4
+game stock job 8 4
+game stock job 9 4
+game stock job 10 4
+game stock job 11 4
+game stock job 12 4
+game stock job 13 4
+game stock job 14 4
+game stock job 15 4
+game stock job 16 4
+game stock job 17 4
+game stock job 18 4
+game stock job 19 4
+game stock job 20 4
+game stock job 26 4
+game findbq medium min=2
+game place Sägerei
+game findbq medium min=2
+game place Brauserei
+game findbq medium min=2
+game place Waffenschmiede
+game findbq medium min=2
+game place Talerpresse
+game findbq medium min=2
+game place Schmelzhütte
+game findbq medium min=2
+game place Metzgerei
+game findbq medium min=2
+game place Windmühle
+game findbq medium min=2
+game place Backstube
+game findbq medium min=2
+game place Werkzeugstube
+game findbq large min=2
+game place Schweinestall
+game findbq large min=2
+game place Eselhof
+game findbq large min=2
+game place Kornhof
+game findbq small min=2
+game place Brunnen
+game findbq small near=tree min=2
+game place Fällerhütte
+game findbq small near=granite min=2
+game place Steinbruch
+game findbq small min=2
+game place Baumschule
+game findbq small min=2
+game place Jagdhütte
+game findbq mine
+game place Kohlestollen
+game ff 4000
+game zoom 3
+game seek bld:Sägerei 6000
+wait 240
+game seek bld:Brauserei 6000
+wait 240
+game seek bld:Waffenschmiede 6000
+wait 240
+game seek bld:Talerpresse 6000
+wait 240
+game seek bld:Schmelzhütte 6000
+wait 240
+game seek bld:Metzgerei 6000
+wait 240
+game seek bld:Windmühle 6000
+wait 240
+game seek bld:Backstube 6000
+wait 240
+game seek bld:Werkzeugstube 6000
+wait 240
+game seek bld:Schweinestall 6000
+wait 300
+game seek bld:Brunnen 6000
+wait 240
+game seek bld:Kohlestollen 6000
+wait 240
+game seek job:1 8000
+wait 480
+game seek job:5 8000
+wait 240
+game seek job:3 8000
+wait 300
+game seek job:7 8000
+wait 240
+game seek job:6 8000
+wait 240
+game seek job:2 8000
+wait 300
+game findbq medium min=3
+game place Sägerei site
+game seek job:20 4000
+wait 240
+game seek job:19 8000
+wait 240
+game center hq
+game zoom 1.5
+wait 600
+game geologist
+game zoom 3
+game seek job:26 8000
+wait 900
+game stock job 21 6
+game stock job 22 6
+game stock job 23 6
+game stock job 24 6
+game stock job 25 6
+game findenemy reachable
+game attack 12
+game zoom 3
+game seek fight 20000
+wait 900
+quit

@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Game recordings (RTTR replays): a recorded game played back without AI gives the same game state, from a new game
 # and from a savegame; only the newest 5 recordings are kept.
-# Variables: HEADLESS (program), DATA (game data), WORK (work folder)
+# Variables: HEADLESS (program), DATA (game data), WORK (work folder), MAP and MAP2 (default KARTE01, KARTE02)
 
 if(NOT EXISTS "${DATA}/DATA/RESOURCE.DAT")
     message(STATUS "Game data not found in '${DATA}', skipping")
     return()
+endif()
+if(NOT MAP)
+    set(MAP DATA/MAPS4/KARTE01.WLD)
+endif()
+if(NOT MAP2)
+    set(MAP2 DATA/MAPS4/KARTE02.WLD)
 endif()
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
@@ -36,14 +42,14 @@ function(check_replay name recordOut)
 endfunction()
 
 # New game with commands of the local player (send out) and of 3 AI players
-run(out --map DATA/MAPS4/KARTE01.WLD --ais 3 --seed 5 --minutes 20 --hash --record "${WORK}/rec" --send-out 11 5)
+run(out --map "${MAP}" --ais 3 --seed 5 --minutes 20 --hash --record "${WORK}/rec" --send-out 11 5)
 check_replay("new game" "${out}")
-run(out --map DATA/MAPS4/KARTE02.WLD --ais 2 --seed 3 --minutes 10 --save "${WORK}/s.sav")
+run(out --map "${MAP2}" --ais 2 --seed 3 --minutes 10 --save "${WORK}/s.sav")
 run(out --load "${WORK}/s.sav" --minutes 15 --hash --record "${WORK}/rec")
 check_replay("savegame" "${out}")
 
 foreach(i RANGE 1 5)
-    run(out --map DATA/MAPS4/KARTE01.WLD --ais 2 --gfs 10 --record "${WORK}/rec")
+    run(out --map "${MAP}" --ais 2 --gfs 10 --record "${WORK}/rec")
 endforeach()
 file(GLOB files "${WORK}/rec/*.rpl")
 list(LENGTH files n)

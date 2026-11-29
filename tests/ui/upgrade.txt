@@ -1,0 +1,80 @@
+wait 10
+game center hq
+wait 3
+log 1: a guardhouse is upgraded to a watchtower: the full costs of the tower are delivered, soldiers stay
+game findbq large hq min=4
+game place Wachstube
+game center found
+wait 3
+log (the first soldier moves in)
+game ff 3000
+tap found:
+wait 15
+shot shots/u_sheet.png
+tap ui:Ausbauen_zu_Wachturm
+wait 10
+shot shots/u_confirm.png
+tap ui:OK
+wait 5
+game ff 5
+game expect upgrading found
+key Escape
+wait 5
+game ff 1200
+wait 3
+shot shots/u_building.png
+tap found:
+wait 15
+shot shots/u_progress.png
+key Escape
+wait 5
+game ff 6000
+game expect bld Wachturm
+wait 3
+shot shots/u_done.png
+key Escape
+wait 5
+log 2: the node behind the tower takes the tap (a flag fits there), not the tower
+game mark
+tap foundnb:nw
+wait 15
+shot shots/u_behind.png
+tap ui:ring:Flagge
+wait 5
+game ff 10
+game expect flags 1
+log 3: the tower itself still opens its sheet; the flag behind it takes the room of a fortress (button off)
+tap found:
+wait 15
+shot shots/u_tower.png
+key Escape
+wait 5
+log 4: a watchtower with room around it is upgraded to a fortress (extensions, bigger radius)
+game findbq large hq min=4
+game place Wachturm
+game center found
+wait 3
+game ff 3000
+tap found:
+wait 15
+tap ui:Ausbauen_zu_Festung
+wait 10
+tap ui:OK
+wait 5
+game ff 5
+game expect upgrading found
+key Escape
+wait 5
+game ff 1500
+wait 3
+shot shots/u_fortress_site.png
+log (saved and loaded during the upgrade: it goes on)
+key F5
+wait 300
+key F9
+wait 30
+game ff 9000
+game center bld:Festung
+wait 3
+shot shots/u_fortress.png
+quit

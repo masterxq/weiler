@@ -1,0 +1,351 @@
+# Work and fight animations of the free world (AP13): workshops, field workers, a building site, a fight and the
+# catapult, each found with "game seek" and photographed close up a few game frames apart.
+# Start: --map DATA/MAPS4/VIERWIND.WLD --ais 1 --reveal
+wait 10
+game findbq large min=5 mil
+game place Burg
+game findbq medium min=5 mil
+game place Wehrturm
+game findbq small min=5 mil
+game place Torhaus
+game findbq small min=5 mil
+game place Schilderhaus
+game ff 3000
+game stock ware 22 60
+game stock ware 23 60
+game stock ware 24 60
+game stock ware 27 40
+game stock ware 18 30
+game stock ware 11 40
+game stock ware 30 30
+game stock ware 31 40
+game stock ware 17 30
+game stock ware 29 20
+game stock ware 33 20
+game stock ware 19 30
+game stock ware 20 30
+game stock ware 32 20
+game stock job 1 4
+game stock job 3 4
+game stock job 4 4
+game stock job 5 4
+game stock job 6 4
+game stock job 7 4
+game stock job 8 4
+game stock job 9 4
+game stock job 10 4
+game stock job 11 4
+game stock job 12 4
+game stock job 13 4
+game stock job 14 4
+game stock job 15 4
+game stock job 16 4
+game stock job 17 4
+game stock job 18 4
+game stock job 19 4
+game stock job 20 4
+game stock job 26 4
+game findbq medium min=2
+game place Sägerei
+game findbq medium min=2
+game place Brauserei
+game findbq medium min=2
+game place Waffenschmiede
+game findbq medium min=2
+game place Talerpresse
+game findbq medium min=2
+game place Schmelzhütte
+game findbq medium min=2
+game place Metzgerei
+game findbq medium min=2
+game place Windmühle
+game findbq medium min=2
+game place Backstube
+game findbq medium min=2
+game place Werkzeugstube
+game findbq large min=2
+game place Schweinestall
+game findbq large min=2
+game place Eselhof
+game findbq large min=2
+game place Kornhof
+game findbq small min=2
+game place Brunnen
+game findbq small near=tree min=2
+game place Fällerhütte
+game findbq small near=granite min=2
+game place Steinbruch
+game findbq small min=2
+game place Baumschule
+game findbq small min=2
+game place Jagdhütte
+game findbq mine
+game place Kohlestollen
+game ff 4000
+game zoom 4
+game seek bld:Sägerei 6000
+wait 3
+shot shots/work_saegerei_1.png
+game ff 25
+wait 2
+shot shots/work_saegerei_2.png
+game ff 25
+wait 2
+shot shots/work_saegerei_3.png
+game ff 25
+wait 2
+shot shots/work_saegerei_4.png
+game seek bld:Brauserei 6000
+wait 3
+shot shots/work_brauserei_1.png
+game ff 25
+wait 2
+shot shots/work_brauserei_2.png
+game ff 25
+wait 2
+shot shots/work_brauserei_3.png
+game ff 25
+wait 2
+shot shots/work_brauserei_4.png
+game seek bld:Waffenschmiede 6000
+wait 3
+shot shots/work_waffenschmiede_1.png
+game ff 25
+wait 2
+shot shots/work_waffenschmiede_2.png
+game ff 25
+wait 2
+shot shots/work_waffenschmiede_3.png
+game ff 25
+wait 2
+shot shots/work_waffenschmiede_4.png
+game seek bld:Talerpresse 6000
+wait 3
+shot shots/work_talerpresse_1.png
+game ff 25
+wait 2
+shot shots/work_talerpresse_2.png
+game ff 25
+wait 2
+shot shots/work_talerpresse_3.png
+game ff 25
+wait 2
+shot shots/work_talerpresse_4.png
+game seek bld:Schmelzhütte 6000
+wait 3
+shot shots/work_schmelzhuette_1.png
+game ff 25
+wait 2
+shot shots/work_schmelzhuette_2.png
+game ff 25
+wait 2
+shot shots/work_schmelzhuette_3.png
+game ff 25
+wait 2
+shot shots/work_schmelzhuette_4.png
+game seek bld:Metzgerei 6000
+wait 3
+shot shots/work_metzgerei_1.png
+game ff 25
+wait 2
+shot shots/work_metzgerei_2.png
+game ff 25
+wait 2
+shot shots/work_metzgerei_3.png
+game ff 25
+wait 2
+shot shots/work_metzgerei_4.png
+game seek bld:Windmühle 6000
+wait 3
+shot shots/work_windmuehle_1.png
+game ff 25
+wait 2
+shot shots/work_windmuehle_2.png
+game ff 25
+wait 2
+shot shots/work_windmuehle_3.png
+game ff 25
+wait 2
+shot shots/work_windmuehle_4.png
+game seek bld:Backstube 6000
+wait 3
+shot shots/work_backstube_1.png
+game ff 25
+wait 2
+shot shots/work_backstube_2.png
+game ff 25
+wait 2
+shot shots/work_backstube_3.png
+game ff 25
+wait 2
+shot shots/work_backstube_4.png
+game seek bld:Werkzeugstube 6000
+wait 3
+shot shots/work_werkzeugstube_1.png
+game ff 25
+wait 2
+shot shots/work_werkzeugstube_2.png
+game ff 25
+wait 2
+shot shots/work_werkzeugstube_3.png
+game ff 25
+wait 2
+shot shots/work_werkzeugstube_4.png
+game seek bld:Schweinestall 6000
+wait 3
+shot shots/work_schweinestall_1.png
+game ff 25
+wait 2
+shot shots/work_schweinestall_2.png
+game ff 25
+wait 2
+shot shots/work_schweinestall_3.png
+game ff 25
+wait 2
+shot shots/work_schweinestall_4.png
+game seek bld:Eselhof 6000
+wait 3
+shot shots/work_eselhof_1.png
+game ff 25
+wait 2
+shot shots/work_eselhof_2.png
+game ff 25
+wait 2
+shot shots/work_eselhof_3.png
+game ff 25
+wait 2
+shot shots/work_eselhof_4.png
+game seek bld:Brunnen 6000
+wait 3
+shot shots/work_brunnen_1.png
+game ff 25
+wait 2
+shot shots/work_brunnen_2.png
+game ff 25
+wait 2
+shot shots/work_brunnen_3.png
+game ff 25
+wait 2
+shot shots/work_brunnen_4.png
+game seek bld:Kohlestollen 6000
+wait 3
+shot shots/work_kohlestollen_1.png
+game ff 25
+wait 2
+shot shots/work_kohlestollen_2.png
+game ff 25
+wait 2
+shot shots/work_kohlestollen_3.png
+game ff 25
+wait 2
+shot shots/work_kohlestollen_4.png
+game seek job:1 8000
+wait 3
+shot shots/work_feller_1.png
+game ff 8
+wait 2
+shot shots/work_feller_2.png
+game ff 8
+wait 2
+shot shots/work_feller_3.png
+game seek job:5 8000
+wait 3
+shot shots/work_mason_1.png
+game ff 8
+wait 2
+shot shots/work_mason_2.png
+game ff 8
+wait 2
+shot shots/work_mason_3.png
+game seek job:3 8000
+wait 3
+shot shots/work_gardener_1.png
+game ff 8
+wait 2
+shot shots/work_gardener_2.png
+game ff 8
+wait 2
+shot shots/work_gardener_3.png
+game seek job:7 8000
+wait 3
+shot shots/work_farmer_1.png
+game ff 8
+wait 2
+shot shots/work_farmer_2.png
+game ff 8
+wait 2
+shot shots/work_farmer_3.png
+game seek job:6 8000
+wait 3
+shot shots/work_hunter_1.png
+game ff 8
+wait 2
+shot shots/work_hunter_2.png
+game ff 8
+wait 2
+shot shots/work_hunter_3.png
+game findbq medium min=3
+game place Sägerei site
+game seek job:20 4000
+wait 3
+shot shots/work_leveller_1.png
+game ff 10
+wait 2
+shot shots/work_leveller_2.png
+game ff 10
+wait 2
+shot shots/work_leveller_3.png
+game seek job:19 8000
+wait 3
+shot shots/work_builder_1.png
+game ff 6
+wait 2
+shot shots/work_builder_2.png
+game ff 6
+wait 2
+shot shots/work_builder_3.png
+game stock job 21 6
+game stock job 22 6
+game stock job 23 6
+game stock job 24 6
+game stock job 25 6
+game findenemy reachable
+game attack 12
+game seek fight 20000
+wait 3
+shot shots/work_fight_1.png
+game ff 2
+wait 2
+shot shots/work_fight_2.png
+game ff 2
+wait 2
+shot shots/work_fight_3.png
+game ff 2
+wait 2
+shot shots/work_fight_4.png
+game ff 2
+wait 2
+shot shots/work_fight_5.png
+game ff 2
+wait 2
+shot shots/work_fight_6.png
+game ff 2
+wait 2
+shot shots/work_fight_7.png
+game ff 2
+wait 2
+shot shots/work_fight_8.png
+game findbq medium min=2 from=enemy
+game place Schleuderturm
+game seek bld:Schleuderturm 30000
+wait 3
+shot shots/work_catapult_1.png
+game ff 3
+wait 2
+shot shots/work_catapult_2.png
+game ff 3
+wait 2
+shot shots/work_catapult_3.png
+game ff 3
+wait 2
+shot shots/work_catapult_4.png
