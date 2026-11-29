@@ -26,6 +26,10 @@ if(WEILER_SOURCE_PATHS)
         WEILER_MUSIC_DIR="${PROJECT_SOURCE_DIR}/data/music"
         WEILER_LANG_DIR="${CMAKE_CURRENT_BINARY_DIR}/languages"
         WEILER_GAMEDATA_LIST="${PROJECT_SOURCE_DIR}/data/gamedata.list")
+    if(WEILER_FREE_DATA)
+        # Free game world in the build tree (data/free/CMakeLists.txt); installed it is <appData>/free
+        target_compile_definitions(weiler_engine PRIVATE WEILER_FREE_DATA_DIR="${CMAKE_BINARY_DIR}/freedata/free")
+    endif()
 endif()
 
 add_executable(weiler-headless tools/HeadlessMain.cpp)
@@ -44,6 +48,8 @@ add_executable(weiler ${APP_SRC})
 target_include_directories(weiler PRIVATE app)
 target_link_libraries(weiler PRIVATE weiler_engine SDL3::SDL3 PkgConfig::FREETYPE PkgConfig::HARFBUZZ PkgConfig::GLES
     PkgConfig::VORBIS Boost::program_options)
+# Written next to savegames (data set and version they were saved with)
+target_compile_definitions(weiler PRIVATE WEILER_VERSION="${PROJECT_VERSION}")
 
 # German texts of the core (post messages, mission texts) from the RTTR translation
 # Weiler's own texts (informal address, mission texts) take precedence over the RTTR translation
@@ -66,3 +72,21 @@ else()
 endif()
 
 install(TARGETS weiler RUNTIME DESTINATION ${WEILER_INSTALL_BINDIR})
+
+# Tools for the free game world (inventory of the original structure, coverage check, packer); not installed
+add_executable(weiler-datatool
+    tools/datatool/BobWriter.cpp
+    tools/datatool/Check.cpp
+    tools/datatool/Compare.cpp
+    tools/datatool/DatIdxWriter.cpp
+    tools/datatool/Inventory.cpp
+    tools/datatool/Json.cpp
+    tools/datatool/MapWrite.cpp
+    tools/datatool/NamesPo.cpp
+    tools/datatool/Pack.cpp
+    tools/datatool/RandomMap.cpp
+    tools/datatool/Roles.cpp
+    tools/datatool/SelfTest.cpp
+    tools/datatool/main.cpp
+)
+target_link_libraries(weiler-datatool PRIVATE weiler_engine siedler2 Boost::program_options)
