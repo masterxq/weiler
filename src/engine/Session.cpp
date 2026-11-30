@@ -484,7 +484,7 @@ std::string Session::describeSave(const bfs::path& path)
     {
         return {};
     }
-    const auto gfLen = std::chrono::duration_cast<std::chrono::milliseconds>(SPEED_GF_LENGTHS[save.ggs.speed]);
+    const auto gfLen = VIEWSTATE.clockGfLength;
     const unsigned sec = static_cast<unsigned>(static_cast<uint64_t>(save.start_gf) * gfLen.count() / 1000);
     return (boost::format("%s · %u:%02u h") % save.getMapName() % (sec / 3600) % (sec / 60 % 60)).str();
 }

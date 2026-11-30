@@ -36,6 +36,8 @@ App::App(AppOptions opts) : opts_(std::move(opts)), paths_(DataPaths::detect(opt
 {
     testMode_ = !opts_.script.empty();
     pacedTest_ = std::getenv("WEILER_TEST_PACING") != nullptr;
+    // Game clock, message times and savegame descriptions show real time at the base pace
+    VIEWSTATE.clockGfLength = testMode_ ? Session::TEST_GF_LENGTH : Session::BASE_GF_LENGTH;
 }
 
 App::~App()

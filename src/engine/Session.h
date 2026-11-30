@@ -11,6 +11,7 @@
 #include "PlayerInfo.h"
 #include "factories/GameCommandFactory.h"
 #include <boost/filesystem/path.hpp>
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <future>
@@ -76,6 +77,14 @@ public:
     unsigned replayEndGF() const;
     /// First game frame at which the playback differed from the recording (checksums), if any
     std::optional<unsigned> replayDesyncGF() const { return replayDesyncGF_; }
+
+    /// Real length of one game frame at speed 1x. RTTR runs at 50 ms ("Normal", a figure walks one node per second);
+    /// the original game is about three times slower (2.7 to 3.0 s per node, measured). Weiler takes a pace in
+    /// between. Only the frontend uses it: the game settings keep "Normal", savegames and replays are unaffected.
+    static constexpr std::chrono::milliseconds BASE_GF_LENGTH{100};
+    /// Length of one game frame at 1x in the interface test mode (RTTR "Normal"): the test scripts count rendered
+    /// frames, the game progress between their commands must not change when the base pace is tuned
+    static constexpr std::chrono::milliseconds TEST_GF_LENGTH{50};
 
     /// Number of game frames between two AI command rounds
     static constexpr unsigned NWF_LENGTH = 4;

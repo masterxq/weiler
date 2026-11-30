@@ -30,6 +30,8 @@ public:
     unsigned currentGF = 0;
     /// Length of one GF at the current speed
     std::chrono::milliseconds gfLength{50};
+    /// Real length of one GF at the base pace of the frontend (speed 1x), used for time displays
+    std::chrono::milliseconds clockGfLength{50};
     /// Time since the last GF, valid range [0, gfLength)
     std::chrono::milliseconds frameTime{0};
     /// Time of the last GF
@@ -52,7 +54,7 @@ public:
                                 unsigned offset) const;
     unsigned interpolate(unsigned maxVal, const GameEvent* ev) const;
     int interpolate(int x1, int x2, const GameEvent* ev) const;
-    /// Convert a number of GFs into real time at normal speed (HH:MM:SS or MM:SS)
+    /// Convert a number of GFs into real time at the base pace (HH:MM:SS or MM:SS)
     std::string formatGFTime(unsigned numGFs) const;
     void DestroyBuilding(MapPoint pt) const
     {

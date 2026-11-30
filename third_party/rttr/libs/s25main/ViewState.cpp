@@ -45,7 +45,7 @@ int ViewState::interpolate(const int x1, const int x2, const GameEvent* ev) cons
 std::string ViewState::formatGFTime(const unsigned gf) const
 {
     const auto totalSec = static_cast<unsigned>(
-      std::chrono::duration_cast<std::chrono::seconds>(gf * SPEED_GF_LENGTHS[GameSpeed::Normal]).count());
+      std::chrono::duration_cast<std::chrono::seconds>(gf * clockGfLength).count());
     const unsigned h = totalSec / 3600, m = (totalSec / 60) % 60, s = totalSec % 60;
     if(h)
         return (boost::format("%02u:%02u:%02u") % h % m % s).str();

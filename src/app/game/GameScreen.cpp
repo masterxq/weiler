@@ -158,8 +158,7 @@ void GameScreen::jumpTo(MapPoint pt)
 
 void GameScreen::runGame(double dt)
 {
-    const auto baseLen = SPEED_GF_LENGTHS[session_->game().ggs_.speed];
-    const double gfLen = std::chrono::duration<double>(baseLen).count() / speedFactor_;
+    const double gfLen = std::chrono::duration<double>(VIEWSTATE.clockGfLength).count() / speedFactor_;
     if(!paused_ && !session_->isFinished())
     {
         accum_ += dt;

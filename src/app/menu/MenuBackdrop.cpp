@@ -152,8 +152,8 @@ void MenuBackdrop::update(double dt)
     if(!session_)
         return;
     t_ += dt;
-    // Simulation at normal speed (the villages grow while the menu is open)
-    const double gfLen = std::chrono::duration<double>(SPEED_GF_LENGTHS[session_->game().ggs_.speed]).count();
+    // Simulation at the base pace (the villages grow while the menu is open)
+    const double gfLen = std::chrono::duration<double>(VIEWSTATE.clockGfLength).count();
     accum_ += std::min(dt, 0.25);
     const auto start = std::chrono::steady_clock::now();
     while(accum_ >= gfLen)
