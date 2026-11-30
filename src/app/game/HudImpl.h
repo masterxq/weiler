@@ -21,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,8 @@ class ISpriteSource;
 class noBase;
 class nobBaseWarehouse;
 class PostBox;
+
+class PostMsg;
 
 namespace weiler {
 
@@ -163,6 +166,9 @@ struct Hud::Impl
         std::string text;
         PointF worldPos;
         int productivity; // -1 = none
+        /// Military buildings: soldiers inside / room ("5/9"), empty otherwise
+        std::string troops = {};
+        bool troopsFull = false;
     };
     std::vector<NameLabel> nameLabels;
     void drawNameLabels();
@@ -226,12 +232,22 @@ struct Hud::Impl
     };
     std::deque<Toast> toasts;
     PostBox* observedBox = nullptr;
-    MapPoint lastMessagePos;
-    bool hasLastMessagePos = false;
-    bool lastMessageFresh = false; // not yet visited with the home button
     double lastNotifySound = -1e9; // app time of the last message sound (one sound for a burst of messages)
-    unsigned jumpIndex = 0;
-    int msgBadge = 0;
+    /// Home button: camera before the jump to the headquarters and the camera right after it
+    struct
+    {
+        bool back = false;
+        float backX = 0, backY = 0, atX = 0, atY = 0;
+    } home;
+    /// Messages not yet read (tapped in the list or "Alle gelesen"); entries of deleted messages are pruned
+    std::set<const PostMsg*> unreadMsgs;
+    /// Number of unread messages still in the post box (prunes the deleted ones)
+    unsigned numUnread();
+    /// After a tap on a message the list stays open, low, above it the map shows the place
+    bool msgCompact = false;
+    const PostMsg* msgSelected = nullptr;
+    /// Center the view on a node within the part of the screen the open sheet leaves free
+    void jumpToVisible(MapPoint pt);
     bool roadFromDrag = false;
     /// Own flag under a finger that rests on it: the road starts once the finger is held (setting road.drag)
     MapPoint roadArm = MapPoint::invalid();

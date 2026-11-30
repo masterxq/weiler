@@ -479,8 +479,11 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
         return;
     }
     Rect2 c = sheetHeader(r, std::string(isSite ? "Baustelle: " : "") + buildingName(bt));
-    // Scrolls when the sheet is too low (landscape)
-    const Rect2 view = c;
+    // Scrolls when the sheet is too low (landscape, military buildings with upgrade); the tear down button stays
+    // below the scrolled part, always in reach
+    const float footH = app.dp(52) + app.dp(10);
+    Rect2 view = c;
+    view.h = std::max(app.dp(52), c.h - footH);
     c.y = ui.beginScroll(id("bld.scroll", static_cast<uint64_t>(sheetPt.x) << 16 | sheetPt.y), view);
     c.h = 1e5f;
     // Picture
@@ -598,49 +601,41 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
                  ui.theme.textDim);
         }
         by = std::max(y, c.y + picW) + app.dp(10);
+        const float gap = app.dp(8);
+        const float half = (c.w - gap) / 2;
         // Promotion: soldiers train with gold coins
         bool gold = !mil->isGoldDisabled();
-        if(ui.toggle(id("bld.gold"), {c.x, by, c.w, bh}, gold,
+        if(ui.toggle(id("bld.gold"), {c.x, by, c.w, app.dp(44)}, gold,
                      std::string(themeText(ThemeText::Coins)) + " zur Beförderung"))
             s.SetCoinsAllowed(sheetPt, gold);
-        by += bh + app.dp(10);
-        // Troop limit per rank: + above, - below the number
-        ui.text(c.x, by, "Höchstbesatzung je Rang", app.dp(13), ui.theme.textDim);
-        by += app.dp(22);
+        by += app.dp(44) + app.dp(10);
+        // Troop limit per rank: the rank with its limit between + and -
+        ui.text(c.x, by, "Besatzung je Rang", app.dp(13), ui.theme.textDim);
+        by += app.dp(20);
         const unsigned maxT = mil->getMaxTroopsCt();
         const float colW = c.w / NUM_SOLDIER_RANKS;
-        const float sbw = std::min(colW - app.dp(6), app.dp(56)), sbh = app.dp(44);
+        const float sbw = std::min(colW - app.dp(6), app.dp(56)), sbh = app.dp(40), mid = app.dp(34);
+        const float isz = app.dp(28), lfs = app.dp(13);
         for(unsigned rank = 0; rank < NUM_SOLDIER_RANKS; ++rank)
         {
             const float cx = c.x + colW * static_cast<float>(rank);
             const float bx = cx + (colW - sbw) / 2;
             const unsigned lim = std::min(mil->getTroopLimit(rank), maxT);
-            ui.sprite(src(LOADER.getJobTex(SOLDIER_JOBS[rank])), {cx + (colW - app.dp(30)) / 2, by, app.dp(30), app.dp(30)});
-            if(ui.button(id("mil.more", rank), {bx, by + app.dp(32), sbw, sbh}, "", Icon::Plus, Style::Normal, lim < maxT))
+            if(ui.button(id("mil.more", rank), {bx, by, sbw, sbh}, "", Icon::Plus, Style::Normal, lim < maxT))
                 s.SetTroopLimit(sheetPt, static_cast<unsigned char>(rank), lim + 1);
-            ui.text(cx + colW / 2, by + app.dp(32) + sbh + app.dp(4), lim >= maxT ? "alle" : std::to_string(lim),
-                    app.dp(15), lim >= maxT ? ui.theme.textDim : ui.theme.accent, gfx::Align::Center, true);
-            if(ui.button(id("mil.less", rank), {bx, by + app.dp(32) + sbh + app.dp(28), sbw, sbh}, "", Icon::Minus,
-                         Style::Normal, lim > 0))
+            const std::string limText = lim >= maxT ? "alle" : std::to_string(lim);
+            const float lw = ui.textWidth(limText, lfs, true);
+            const float gx = cx + (colW - isz - app.dp(1) - lw) / 2, iy = by + sbh + (mid - isz) / 2;
+            ui.sprite(src(LOADER.getJobTex(SOLDIER_JOBS[rank])), {gx, iy, isz, isz});
+            ui.text(gx + isz + app.dp(1), iy + (isz - lfs * 1.3f) / 2, limText, lfs,
+                    lim >= maxT ? ui.theme.textDim : ui.theme.accent, gfx::Align::Left, true);
+            if(ui.button(id("mil.less", rank), {bx, by + sbh + mid, sbw, sbh}, "", Icon::Minus, Style::Normal,
+                         lim > 0))
                 s.SetTroopLimit(sheetPt, static_cast<unsigned char>(rank), lim - 1);
         }
-        by += app.dp(32) + 2 * sbh + app.dp(38);
-        // Send all but one soldier home; the building then orders new ones (exchanges trained soldiers)
-        if(ui.button(id("mil.home"), {c.x, by, c.w, bh}, "Soldaten austauschen", Icon::People, Style::Normal,
-                     mil->getNumTroops() > 1))
-        {
-            std::array<unsigned, NUM_SOLDIER_RANKS> lim{};
-            for(unsigned rank = 0; rank < NUM_SOLDIER_RANKS; ++rank)
-            {
-                lim[rank] = mil->getTroopLimit(rank);
-                s.SetTroopLimit(sheetPt, static_cast<unsigned char>(rank), rank == 0 ? 1 : 0);
-            }
-            for(unsigned rank = 0; rank < NUM_SOLDIER_RANKS; ++rank)
-                s.SetTroopLimit(sheetPt, static_cast<unsigned char>(rank), lim[rank]);
-            toast("Soldaten gehen heim, neue sind bestellt");
-        }
-        by += bh + app.dp(8);
-        // Upgrade: the full costs of the next size; it needs room for that size (its own place counts as free)
+        by += 2 * sbh + mid + app.dp(12);
+        // Upgrade: the full costs of the next size beside the button; it needs room for that size (its own place
+        // counts as free), the soldiers stay inside
         if(hasNext && !mil->isUpgrading())
         {
             const BuildingCost cost = BUILDING_COSTS[nextBt];
@@ -648,23 +643,47 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
             const std::string costText = std::to_string(cost.boards) + " " + wareName(GoodType::Boards) + ", "
                                          + std::to_string(cost.stones) + " " + wareName(GoodType::Stones);
             const bool room = mil->hasRoomForUpgrade();
-            if(ui.button(id("mil.upgrade"), {c.x, by, c.w, bh}, "Ausbauen zu " + nextName, Icon::Up, Style::Normal,
+            if(ui.button(id("mil.upgrade"), {c.x, by, half, bh}, "Ausbauen", Icon::Up, Style::Normal,
                          mil->canUpgrade()))
             {
                 const MapPoint pt = sheetPt;
-                confirm(std::string(buildingName(bt)) + " zu " + nextName + " ausbauen? Kosten: " + costText + ".",
+                confirm(std::string(buildingName(bt)) + " zu " + nextName + " ausbauen? Kosten: " + costText
+                          + ". Die Soldaten bleiben drin.",
                         [this, pt] { game.session().UpgradeMilitary(pt); });
             }
-            by += bh + app.dp(4);
-            by += ui.textWrapped(c.x, by, c.w,
-                                 room ? "Kosten: " + costText + ". Die Soldaten bleiben drin." :
-                                        "Zu wenig Platz für " + nextName + ".",
-                                 app.dp(13), room ? ui.theme.textDim : ui.theme.danger)
-                  + app.dp(10);
+            const float th = ui.textWrapped(c.x + half + gap, by + app.dp(4), half,
+                                            room ? "Zu " + nextName + ": " + costText :
+                                                   "Zu wenig Platz für " + nextName,
+                                            app.dp(13), room ? ui.theme.textDim : ui.theme.danger);
+            by += std::max(bh, th + app.dp(4)) + app.dp(10);
         }
     }
     {
-        const Rect2 dr{c.x, std::min(by, c.bottom() - bh), c.w, bh};
+        // The buttons follow the content or sit below the view when the content scrolls
+        const float contentH = by - c.y;
+        ui.endScroll(contentH);
+        const float fy = view.y + std::min(contentH, view.h + app.dp(10));
+        Rect2 dr{c.x, fy, c.w, bh};
+        if(const auto* mil = isSite ? nullptr : dynamic_cast<const nobMilitary*>(obj))
+        {
+            // Military buildings: exchange the soldiers beside tear down. All but one soldier go home, the building
+            // then orders new ones (exchanges trained soldiers)
+            const float half = (c.w - app.dp(8)) / 2;
+            if(ui.button(id("mil.home"), {c.x, fy, half, bh}, "Austauschen", Icon::People, Style::Normal,
+                         mil->getNumTroops() > 1))
+            {
+                std::array<unsigned, NUM_SOLDIER_RANKS> lim{};
+                for(unsigned rank = 0; rank < NUM_SOLDIER_RANKS; ++rank)
+                {
+                    lim[rank] = mil->getTroopLimit(rank);
+                    s.SetTroopLimit(sheetPt, static_cast<unsigned char>(rank), rank == 0 ? 1 : 0);
+                }
+                for(unsigned rank = 0; rank < NUM_SOLDIER_RANKS; ++rank)
+                    s.SetTroopLimit(sheetPt, static_cast<unsigned char>(rank), lim[rank]);
+                toast("Soldaten gehen heim, neue sind bestellt");
+            }
+            dr = {c.x + half + app.dp(8), fy, half, bh};
+        }
         if(ui.button(id("bld.destroy"), dr, "Abreißen", Icon::Trash, Style::Danger))
         {
             const MapPoint pt = sheetPt;
@@ -679,8 +698,8 @@ void Hud::Impl::sheetBuilding(const Rect2& r)
             else
                 confirm(std::string(buildingName(bt)) + " abreißen?", destroy);
         }
-        ui.endScroll(dr.bottom() - c.y);
-        fit(r, view.y + dr.bottom() - c.y);
+        // Height wanted for all of the content and the buttons below it (the sheet grows up to its limit)
+        fit(r, view.y + contentH + footH);
     }
 }
 
@@ -863,14 +882,15 @@ void Hud::Impl::sheetMessages(const Rect2& r)
         }
     }
     float top = c.y;
-    if(!goal.empty())
+    // The low list after a tap on a message leaves out the goal (the place on the map needs the room)
+    if(!goal.empty() && !msgCompact)
     {
         top += ui.textWrapped(c.x, c.y, c.w, "Ziel: " + goal, app.dp(14), ui.theme.accent) + app.dp(8);
     }
     // Filter by category as in the original post office
     ui.segmented(id("msg.filter"), {c.x, top, c.w, app.dp(40)},
                  {"Alle", "Militär", "Wirtschaft", jobName(Job::Geologist)}, msgFilter);
-    top += app.dp(50);
+    top += app.dp(48);
     auto shown = [this](const PostMsg& m) {
         switch(msgFilter)
         {
@@ -880,53 +900,81 @@ void Hud::Impl::sheetMessages(const Rect2& r)
             default: return true;
         }
     };
+    // Unread messages first, each group newest first
+    const unsigned n = box ? box->getNumMsgs() : 0;
+    const unsigned unread = numUnread();
+    std::vector<const PostMsg*> order;
+    for(const bool wantUnread : {true, false})
+    {
+        for(unsigned k = 0; k < n; ++k)
+        {
+            const PostMsg* msg = box->getMsg(n - 1 - k);
+            if(msg && shown(*msg) && (unreadMsgs.count(msg) > 0) == wantUnread)
+                order.push_back(msg);
+        }
+    }
+    // Number of unread messages and "all read"
+    {
+        const float rh = app.dp(36);
+        ui.text(c.x, top + (rh - app.dp(13) * 1.3f) / 2,
+                unread == 0 ? "Alles gelesen" : unread == 1 ? "1 ungelesen" : std::to_string(unread) + " ungelesen",
+                app.dp(13), unread ? ui.theme.accent : ui.theme.textDim, gfx::Align::Left, unread > 0);
+        const float bw = std::min(app.dp(160), c.w * 0.5f);
+        if(ui.button(id("msg.allread"), {c.right() - bw, top, bw, rh}, "Alle gelesen", Icon::Check, Style::Normal,
+                     unread > 0))
+            unreadMsgs.clear();
+        top += rh + app.dp(8);
+    }
     const Rect2 view{c.x, top, c.w, c.bottom() - top};
     float y = ui.beginScroll(id("msg.scroll", static_cast<uint64_t>(msgFilter)), view);
     const float y0 = y;
-    const unsigned n = box ? box->getNumMsgs() : 0;
-    unsigned listed = 0;
-    for(unsigned k = 0; k < n; ++k)
+    for(const PostMsg* msg : order)
     {
-        const PostMsg* msg = box->getMsg(n - 1 - k);
-        if(!msg || !shown(*msg))
-            continue;
-        ++listed;
+        const bool isUnread = unreadMsgs.count(msg) > 0;
         const float fs = app.dp(14);
         const float bs = app.dp(44);
         const bool hasPos = msg->getPos().isValid();
         const auto lines = app.font().wrap(msg->getText(), fs, view.w - app.dp(hasPos ? 108 : 76));
         const float h = std::max(app.dp(60), static_cast<float>(lines.size()) * fs * 1.3f + app.dp(30));
         const Rect2 row{view.x, y, view.w - app.dp(6), h - app.dp(6)};
-        const bool rowHit = ui.row(id("msg", reinterpret_cast<uintptr_t>(msg)), row);
+        const bool rowHit = ui.row(id("msg", reinterpret_cast<uintptr_t>(msg)), row, msg == msgSelected);
         ui.tag("Nachricht", {row.x, row.y, row.w * 0.5f, row.h});
+        // Unread: bold with a dot in front; read: normal
+        if(isUnread)
+            app.batch().circle(row.x + app.dp(8), row.y + app.dp(8) + fs * 0.65f, app.dp(3.5f), ui.theme.accent);
         float ty = row.y + app.dp(8);
         for(const auto& l : lines)
         {
-            ui.text(row.x + app.dp(12), ty, l, fs, ui.theme.text);
+            ui.text(row.x + app.dp(16), ty, l, fs, isUnread ? ui.theme.text : ui.theme.textDim, gfx::Align::Left,
+                    isUnread);
             ty += fs * 1.3f;
         }
-        ui.text(row.x + app.dp(12), ty, game.session().formatGFTime(msg->getSendFrame()), app.dp(11), ui.theme.textDim);
-        // Delete (as in the original); the rest of the row jumps to the place
+        ui.text(row.x + app.dp(16), ty, game.session().formatGFTime(msg->getSendFrame()), app.dp(11), ui.theme.textDim);
+        // Delete (as in the original); the rest of the row marks it read and jumps to the place, the list stays
         const Rect2 del{row.right() - bs - app.dp(4), row.y + (row.h - bs) / 2, bs, bs};
         if(ui.iconButton(id("msg.del", reinterpret_cast<uintptr_t>(msg)), del, Icon::Trash, false, 0, Style::Flat))
         {
+            unreadMsgs.erase(msg);
+            if(msgSelected == msg)
+                msgSelected = nullptr;
             box->deleteMsg(msg);
             break;
         }
         if(hasPos)
-        {
             ui.icon(Icon::Target, del.x - app.dp(18), row.y + row.h / 2, app.dp(22), ui.theme.accent);
-            if(rowHit && !del.contains(ui.pressX(), ui.pressY()))
+        if(rowHit && !del.contains(ui.pressX(), ui.pressY()))
+        {
+            unreadMsgs.erase(msg);
+            msgSelected = msg;
+            if(hasPos)
             {
-                game.jumpTo(msg->getPos());
-                closeSheet();
-                ui.endScroll(y + h - y0);
-                return;
+                msgCompact = true;
+                jumpToVisible(msg->getPos());
             }
         }
         y += h;
     }
-    if(listed == 0)
+    if(order.empty())
         ui.text(c.x, y, msgFilter == 0 ? "Keine Nachrichten" : "Keine Nachrichten dieser Art", app.dp(15),
                 ui.theme.textDim);
     ui.endScroll(y - y0);

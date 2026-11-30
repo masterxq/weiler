@@ -16,6 +16,7 @@
 #include "addons/const_addons.h"
 #include "buildings/noBaseBuilding.h"
 #include "buildings/nobBaseMilitary.h"
+#include "buildings/nobMilitary.h"
 #include "buildings/nobUsual.h"
 #include "buildings/noBuildingSite.h"
 #include "nodeObjs/noFlag.h"
@@ -174,6 +175,12 @@ Rect2 Hud::Impl::sheetRect() const
         return {W - w - m, m, w, H - 2 * m};
     }
     float h = std::min(H * 0.58f, std::max(app.dp(420), H * 0.5f));
+    // Messages after a tap on one: low, the place shows above
+    if(sheet == SheetKind::Messages && msgCompact)
+    {
+        h = std::min(h, std::max(app.dp(300), H * 0.42f));
+        return {m, H - h - m, W - 2 * m, h};
+    }
     if(tallSheet)
         h = std::max(h, std::min(H * 0.74f, H - app.dp(140)));
     if(fitH > 0)
@@ -195,6 +202,8 @@ void Hud::Impl::openSheet(SheetKind k, MapPoint pt, bool push)
     }
     if(sheet != k)
     {
+        msgCompact = false;
+        msgSelected = nullptr;
         fitH = -1;
         tallSheet = false;
         wideSheet = false;
@@ -863,15 +872,21 @@ void Hud::Impl::drawWorldOverlay(MapPoint pt, PointF pos)
         if(isBuildingObj(obj) && static_cast<const noBaseBuilding*>(obj)->getPlayer() == game.localPlayer())
         {
             const auto* bld = static_cast<const noBaseBuilding*>(obj);
-            int prod = -1;
-            std::string text = buildingName(bld->getBuildingType());
+            NameLabel label{buildingName(bld->getBuildingType()), pos, -1};
             if(obj->getType() == NodalObjectType::Buildingsite)
             {
-                prod = static_cast<int>(static_cast<const noBuildingSite*>(obj)->getBuildProgress());
-                text = "Baustelle";
+                label.productivity = static_cast<int>(static_cast<const noBuildingSite*>(obj)->getBuildProgress());
+                label.text = "Baustelle";
             } else if(const auto* usual = dynamic_cast<const nobUsual*>(obj))
-                prod = usual->hasWorker() ? static_cast<int>(usual->getProductivity()) : -1;
-            nameLabels.push_back({text, pos, prod});
+                label.productivity = usual->hasWorker() ? static_cast<int>(usual->getProductivity()) : -1;
+            else if(const auto* mil = dynamic_cast<const nobMilitary*>(obj))
+            {
+                // Soldiers inside / room, like the progress of a building site
+                const unsigned n = mil->getNumTroops(), maxT = mil->getMaxTroopsCt();
+                label.troops = std::to_string(n) + "/" + std::to_string(maxT);
+                label.troopsFull = n >= maxT;
+            }
+            nameLabels.push_back(std::move(label));
         }
     }
     if(showBQ || road.active)
@@ -919,6 +934,13 @@ void Hud::Impl::drawWorldOverlay(MapPoint pt, PointF pos)
         b.circle(pos.x, pos.y, 6, Color::rgb(0xFFFFFF, 0.9f), 1.5f);
     if(ring.open && pt == ring.pt)
         b.circle(pos.x, pos.y, 6, ui.theme.accent, 2.f);
+    // The place of the message chosen in the list (which of several quarries)
+    if(sheet == SheetKind::Messages && msgSelected && msgSelected->getPos() == pt)
+    {
+        const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(app.time() * 5.0));
+        b.circle(pos.x, pos.y - 8, 20 + 5 * pulse, Color::rgb(0x000000, 0.45f), 4.f);
+        b.circle(pos.x, pos.y - 8, 20 + 5 * pulse, ui.theme.accent, 2.5f);
+    }
 }
 
 void Hud::Impl::drawNameLabels()
@@ -934,11 +956,15 @@ void Hud::Impl::drawNameLabels()
         const PointF sp = view.worldToScreen(l.worldPos);
         const float tw = ui.textWidth(l.text, fs, true);
         const float barW = l.productivity >= 0 ? app.dp(28) : 0;
-        const float w = tw + app.dp(12) + (barW > 0 ? barW + app.dp(6) : 0), h = fs * 1.5f;
+        const float cw = l.troops.empty() ? 0 : ui.textWidth(l.troops, fs, true) + app.dp(6);
+        const float w = tw + app.dp(12) + (barW > 0 ? barW + app.dp(6) : 0) + cw, h = fs * 1.5f;
         const Rect2 r{sp.x - w / 2, sp.y + app.dp(4), w, h};
         b.roundRect(r, h / 2, ui.theme.panelSolid.withAlpha(0.72f));
         b.roundRect(r, h / 2, ui.theme.line, 1.f, app.dp(1));
         ui.text(r.x + app.dp(6), r.y + (h - fs * 1.3f) / 2, l.text, fs, ui.theme.text, gfx::Align::Left, true);
+        if(cw > 0)
+            ui.text(r.x + app.dp(6) + tw + app.dp(6), r.y + (h - fs * 1.3f) / 2, l.troops, fs,
+                    l.troopsFull ? ui.theme.textDim : ui.theme.accent, gfx::Align::Left, true);
         if(barW > 0)
         {
             const Rect2 bar{r.right() - barW - app.dp(6), r.y + h / 2 - app.dp(2.5f), barW, app.dp(5)};
@@ -1075,11 +1101,8 @@ void Hud::Impl::drawTopBar()
                      Style::Flat))
         game.setPaused(!game.paused());
     bx += s;
-    if(ui.iconButton(id("mail"), {bx, top, s, s}, Icon::Mail, false, std::max(0, msgBadge), Style::Flat))
-    {
+    if(ui.iconButton(id("mail"), {bx, top, s, s}, Icon::Mail, false, static_cast<int>(numUnread()), Style::Flat))
         openSheet(SheetKind::Messages);
-        msgBadge = 0;
-    }
 }
 
 void Hud::Impl::drawTools()
@@ -1129,22 +1152,32 @@ void Hud::Impl::drawTools()
     y += s + gap;
     if(ui.iconButton(id("tool.home"), {x, y, s, s}, Icon::Home))
     {
-        // A new message with a place comes first (one tap to the event), then the cycle headquarters /
-        // warehouses / last message
-        std::vector<MapPoint> targets;
-        for(const auto* wh : player().getBuildingRegister().getStorehouses())
-            targets.push_back(wh->getPos());
-        if(hasLastMessagePos)
-            targets.push_back(lastMessagePos);
-        if(targets.empty())
-            targets.push_back(player().getHQPos());
-        if(lastMessageFresh)
+        // To the headquarters, remembering the place of the view; the next tap goes back there. A view moved away
+        // from the headquarters in between goes to the headquarters again and remembers the new place.
+        auto& cam = game.view().cam;
+        velX = velY = 0; // a swipe still gliding would move the view away from the target
+        const bool atHome = home.back && std::abs(cam.x - home.atX) < 1.f && std::abs(cam.y - home.atY) < 1.f;
+        if(atHome)
         {
-            lastMessageFresh = false;
-            jumpIndex = static_cast<unsigned>(targets.size()) - 1;
+            cam.x = home.backX;
+            cam.y = home.backY;
+            game.view().normalize();
+            home.back = false;
         } else
-            jumpIndex = (jumpIndex + 1) % targets.size();
-        game.jumpTo(targets[jumpIndex]);
+        {
+            MapPoint hq = player().getHQPos();
+            if(!hq.isValid() && !player().getBuildingRegister().getStorehouses().empty())
+                hq = player().getBuildingRegister().getStorehouses().front()->getPos();
+            if(hq.isValid())
+            {
+                home.backX = cam.x;
+                home.backY = cam.y;
+                game.jumpTo(hq);
+                home.atX = cam.x;
+                home.atY = cam.y;
+                home.back = true;
+            }
+        }
     }
 }
 
@@ -1337,6 +1370,40 @@ void Hud::Impl::drawToasts()
     }
 }
 
+unsigned Hud::Impl::numUnread()
+{
+    const PostBox* box = world().getPostMgr().getPostBox(game.localPlayer());
+    std::set<const PostMsg*> present;
+    for(unsigned i = 0; box && i < box->getNumMsgs(); ++i)
+        present.insert(box->getMsg(i));
+    for(auto it = unreadMsgs.begin(); it != unreadMsgs.end();)
+        it = present.count(*it) ? std::next(it) : unreadMsgs.erase(it);
+    if(msgSelected && !present.count(msgSelected))
+        msgSelected = nullptr;
+    return static_cast<unsigned>(unreadMsgs.size());
+}
+
+void Hud::Impl::jumpToVisible(MapPoint pt)
+{
+    velX = velY = 0;
+    game.jumpTo(pt);
+    if(sheet == SheetKind::None)
+        return;
+    // Shift the node from the screen center to the center of the free part (above the sheet in portrait, left of
+    // it in landscape; the top bar stays out)
+    const Rect2 sr = sheetRect();
+    const float W = static_cast<float>(app.width()), H = static_cast<float>(app.height());
+    auto& view = game.view();
+    if(landscape())
+        view.cam.x += (W / 2 - sr.x / 2) / view.cam.zoom;
+    else
+    {
+        const float top = app.dp(64);
+        view.cam.y += (H / 2 - (top + sr.y) / 2) / view.cam.zoom;
+    }
+    view.normalize();
+}
+
 void Hud::Impl::checkMessages()
 {
     PostBox* box = world().getPostMgr().getPostBox(game.localPlayer());
@@ -1352,13 +1419,7 @@ void Hud::Impl::checkMessages()
             app.audio().playUi(UiSound::Notify);
             lastNotifySound = app.time();
         }
-        if(hasPos)
-        {
-            lastMessagePos = msg.getPos();
-            hasLastMessagePos = true;
-            lastMessageFresh = true;
-        }
-        ++msgBadge;
+        unreadMsgs.insert(&msg);
     });
 }
 
@@ -1453,7 +1514,8 @@ void Hud::update(double dt)
     if(d->tutorial)
         d->tutorial->update();
     // Only draw node overlays when needed (saves time)
-    const bool needOverlay = d->showBQ || d->showNames || d->road.active || (d->hasSelection && d->sheet != SheetKind::None) || d->ring.open;
+    const bool needOverlay = d->showBQ || d->showNames || d->road.active || (d->hasSelection && d->sheet != SheetKind::None) || d->ring.open
+                             || (d->sheet == SheetKind::Messages && d->msgSelected);
     if(needOverlay && !view.nodeOverlay)
         view.nodeOverlay = [this](MapPoint pt, PointF pos) { d->drawWorldOverlay(pt, pos); };
     else if(!needOverlay && view.nodeOverlay)
