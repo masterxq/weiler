@@ -43,7 +43,7 @@ public:
     std::string getCurrentMissionGoal() const;
 
 private:
-    static constexpr unsigned MAX_MESSAGES = 20;
+    static constexpr unsigned MAX_MESSAGES = 50; // Weiler: 50 instead of 20
     bool deleteMsg(unsigned idx, bool notify);
     std::array<std::unique_ptr<const PostMsg>, MAX_MESSAGES> messages;
     unsigned numMessages = 0;
