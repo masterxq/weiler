@@ -11,7 +11,7 @@ game ff 3000
 tap found:
 wait 15
 shot shots/u_sheet.png
-tap ui:Ausbauen_zu_Wachturm
+tap ui:Ausbauen
 wait 10
 shot shots/u_confirm.png
 tap ui:OK
@@ -57,7 +57,7 @@ wait 3
 game ff 3000
 tap found:
 wait 15
-tap ui:Ausbauen_zu_Festung
+tap ui:Ausbauen
 wait 10
 tap ui:OK
 wait 5

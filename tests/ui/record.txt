@@ -23,7 +23,7 @@ wait 30
 game ff 12000
 tap found:
 wait 15
-tap ui:Ausbauen_zu_Wachstube
+tap ui:Ausbauen
 wait 10
 tap ui:OK
 wait 5

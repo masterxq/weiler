@@ -1,0 +1,53 @@
+wait 10
+log 1: military buildings show soldiers / room in their name label
+key p
+wait 5
+game center mil
+wait 5
+shot shots/msg_names.png
+key p
+wait 5
+log 2: messages: unread first and bold, a tap marks one read, jumps to its place and keeps the list open (low)
+game ff 6000
+wait 5
+tap ui:icon:Mail
+wait 20
+shot shots/msg_list.png
+game mark
+tap ui:Nachricht
+wait 15
+game expect moved
+shot shots/msg_tapped.png
+tap ui:Nachricht
+wait 15
+shot shots/msg_tapped2.png
+tap ui:Alle_gelesen
+wait 10
+shot shots/msg_allread.png
+key Escape
+wait 10
+log 3: home button: to the headquarters, the next tap back; moved away from it, again to the headquarters
+drag 50% 30% 20% 50% 20 10
+wait 90
+game mark
+tap ui:icon:Home
+wait 10
+game expect moved
+shot shots/home_hq.png
+tap ui:icon:Home
+wait 10
+game expect still
+shot shots/home_back.png
+tap ui:icon:Home
+wait 10
+drag 50% 30% 70% 40% 20 10
+wait 90
+game mark
+tap ui:icon:Home
+wait 10
+game expect moved
+tap ui:icon:Home
+wait 10
+game expect still
+shot shots/home_back2.png
+quit

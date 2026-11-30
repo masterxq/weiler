@@ -25,6 +25,7 @@ working folder that contains a `shots/` directory, with a separate user data fol
 | `camp.txt` | main menu | campaign missions |
 | `land.txt` | main menu, `--size 2400x1080` or `1920x1080` | landscape layout |
 | `attack.txt` | `--map DATA/MAPS3/AKARTE01.WLD --ais 1 --warmup 60000 --autoplay` | attack sheet, garrison (troop limits, exchange) |
+| `messages.txt` | as `attack.txt` | soldiers / room in the name labels of military buildings; messages: unread first and bold, a tap marks one read, jumps to its place (marked) and keeps the list open and low, "Alle gelesen"; home button to the headquarters and back to the remembered place |
 | `goal.txt` | `--map DATA/MAPS3/AKARTE01.WLD --ais 1 --warmup 60000 --autoplay --objective conquer` | victory condition in the post office, team victory |
 | `perf.txt`, `names.txt` | `--map ... --warmup 36000 --autoplay` | frame time (`[perf]` lines), name labels |
 | `datasetup1..3.txt` | no game data (`DataSetup.cmake`: own home folder, data linked in) | missing data, folder dialog and own browser, remembered folder, removable medium gone and back, lower case names |
