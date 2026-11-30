@@ -88,7 +88,11 @@ bool App::initVideo()
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
     if(!testMode_)
         flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if(opts_.fullscreen)
+    // Fullscreen by default: on phones the status and navigation bars of the shell stay visible otherwise. The test
+    // scripts need the window size they ask for.
+    const bool fullscreen =
+      opts_.fullscreen >= 0 ? opts_.fullscreen == 1 : !testMode_ && settings_->getBool("gfx.fullscreen", true);
+    if(fullscreen)
         flags |= SDL_WINDOW_FULLSCREEN;
     window_ = SDL_CreateWindow("Weiler", w, h, flags);
     if(!window_)
@@ -136,6 +140,7 @@ int App::run()
     mygettext::bind_textdomain_codeset("rttr", "UTF-8");
     applyLanguage();
     mygettext::textdomain("rttr");
+    settings_ = std::make_unique<Settings>(paths_.userData / "settings.ini");
     if(!initVideo())
         return 1;
     batch_.init();
@@ -164,7 +169,6 @@ int App::run()
         audio_->init();
     else if(const char* wav = std::getenv("WEILER_AUDIO_WAV"))
         audio_->initFile(wav);
-    settings_ = std::make_unique<Settings>(paths_.userData / "settings.ini");
     // Now with the folder of the game data chosen earlier (one that holds no game data any more is forgotten) and
     // the data set chosen earlier (original data or free world)
     paths_ = DataPaths::detect(opts_.dataDir, settings_->get("data.path"), settings_->get("data.set"));
@@ -252,6 +256,18 @@ void App::applyGraphicsSettings()
 {
     batch_.setGlassQuality(std::clamp(settings_->getInt("gfx.glass", 1), 0, 2));
     fpsMode_ = std::clamp(settings_->getInt("gfx.fps", 2), 0, 2);
+}
+
+void App::setFullscreen(bool on)
+{
+    SDL_SetWindowFullscreen(window_, on);
+    settings_->setBool("gfx.fullscreen", on);
+    settings_->save();
+}
+
+bool App::fullscreen() const
+{
+    return (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 double App::frameInterval() const
@@ -798,6 +814,11 @@ void App::handleEvent(const SDL_Event& ev)
             {
                 if(screen_)
                     screen_->onBack();
+                break;
+            }
+            if(ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F11 && !ev.key.repeat)
+            {
+                setFullscreen(!fullscreen());
                 break;
             }
             if(screen_)

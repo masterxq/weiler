@@ -95,7 +95,8 @@ The Debian package: `dpkg-buildpackage -b -us -uc` (`debian/`, needs `debhelper`
 `.github/workflows/deb.yml` builds it for arm64 and amd64 in Debian testing, runs the tests that need no game data
 and lintian, and publishes builds of `main` to the APT repository (secret `CODEBERG_TOKEN`).
 
-Options: `--data <folder>`, `--fullscreen`, `--size 1080x2400`, `--scale <factor>` (interface size), `--help`.
+Options: `--data <folder>`, `--windowed` or `--fullscreen` (default: fullscreen; F11 and the graphics settings switch
+it, the choice is remembered), `--size 1080x2400`, `--scale <factor>` (interface size), `--help`.
 On arm64 a development build is tuned for Cortex-A76/A55; `-DWEILER_ARM_TUNING=OFF` builds for any ARMv8 device (the
 Debian package does).
 

@@ -962,6 +962,10 @@ float drawGraphicsSettings(App& app, float x, float y, float w)
     const auto& th = ui.theme;
     auto& st = app.settings();
     const float y0 = y;
+    bool fullscreen = app.fullscreen();
+    if(ui.toggle(id("gfx.fullscreen"), {x, y, w, app.dp(48)}, fullscreen, "Vollbild"))
+        app.setFullscreen(fullscreen);
+    y += app.dp(56);
     ui.text(x, y, "Glas hinter Menüs", app.dp(th.type.small), th.textDim);
     int glass = st.getInt("gfx.glass", 1);
     if(ui.segmented(id("gfx.glass"), {x, y + app.dp(20), w, app.dp(42)}, {"Schlicht", "Sparsam", "Voll"}, glass))

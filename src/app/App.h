@@ -40,7 +40,8 @@ struct AppOptions
     /// UI scale override (0 = from display)
     float uiScale = 0;
     std::string script;
-    bool fullscreen = false;
+    /// Fullscreen: -1 = as saved in the settings (default on, never in test mode), 0 = window, 1 = fullscreen
+    int fullscreen = -1;
 };
 
 class App
@@ -106,6 +107,9 @@ public:
 
     /// Apply the graphics settings (glass quality, frame rate)
     void applyGraphicsSettings();
+    /// Fullscreen on or off (also F11); remembered in the settings for the next start
+    void setFullscreen(bool on);
+    bool fullscreen() const;
 
     /// Replace the current screen at the end of the frame
     void setScreen(std::unique_ptr<Screen> screen);

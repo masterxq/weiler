@@ -29,11 +29,13 @@ int main(int argc, char** argv)
 {
     weiler::AppOptions opts;
     std::string size, cdImage, cdOut;
+    bool fullscreen = false, windowed = false;
     po::options_description desc("Weiler options");
     desc.add_options()("help,h", "Show help")("data", po::value(&opts.dataDir),
                                                 "Folder with the original game data (contains DATA and GFX)")(
       "size", po::value(&size), "Window size WxH")("scale", po::value(&opts.uiScale), "UI scale factor")(
-      "fullscreen", po::bool_switch(&opts.fullscreen), "Fullscreen")(
+      "fullscreen", po::bool_switch(&fullscreen), "Start in fullscreen (default, remembered in the settings)")(
+      "windowed", po::bool_switch(&windowed), "Start in a window")(
       "script", po::value(&opts.script), "Run a test script (synthetic input, screenshots)")(
       "map", po::value(&weiler::gQuickMap), "Start a game on this map directly")(
       "ais", po::value(&weiler::gQuickAIs), "Number of AI opponents for --map")(
@@ -78,6 +80,8 @@ int main(int argc, char** argv)
         std::cout << written << " tracks written to " << cdOut << std::endl;
         return written > 0 ? 0 : 1;
     }
+    if(fullscreen || windowed)
+        opts.fullscreen = fullscreen ? 1 : 0;
     if(!size.empty())
     {
         int w = 0, h = 0;
