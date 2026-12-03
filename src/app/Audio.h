@@ -55,7 +55,8 @@ public:
     /// File mode: mix the given amount of time
     void pump(double seconds);
     bool active() const { return stream_ != nullptr || wav_ != nullptr; }
-    /// Stop the device while the app is in the background (no mixing, no wake ups)
+    /// Close the device while the app is in the background (no mixing, no wake ups, no playback seen by the
+    /// shell); reopened when the app comes back. Voices and music decks are kept.
     void setSuspended(bool suspended);
 
     std::shared_ptr<void> loadSound(const std::vector<char>& data, const std::string& extension,
@@ -105,11 +106,14 @@ private:
         bool ended = false;
     };
     static void SDLCALL callback(void* userdata, SDL_AudioStream* stream, int additional, int total);
+    bool openDevice();
     void mix(float* out, int frames);
     void makeUiSounds();
     int addVoice(std::shared_ptr<Sound> snd, float volume, bool loop, Bus bus);
 
     SDL_AudioStream* stream_ = nullptr;
+    /// Device closed by setSuspended (to be reopened)
+    bool suspended_ = false;
     SDL_AudioSpec spec_{};
     std::mutex mutex_;
     std::vector<Voice> voices_;

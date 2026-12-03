@@ -88,6 +88,14 @@ bool Audio::init()
     spec_.format = SDL_AUDIO_F32;
     spec_.channels = 2;
     spec_.freq = RATE;
+    if(!openDevice())
+        return false;
+    AUDIODRIVER.setBackend(this);
+    return true;
+}
+
+bool Audio::openDevice()
+{
     stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec_, &Audio::callback, this);
     if(!stream_)
     {
@@ -95,7 +103,6 @@ bool Audio::init()
         return false;
     }
     SDL_ResumeAudioStreamDevice(stream_);
-    AUDIODRIVER.setBackend(this);
     return true;
 }
 
@@ -117,12 +124,20 @@ bool Audio::initFile(const std::string& path)
 
 void Audio::setSuspended(bool suspended)
 {
-    if(!stream_)
+    if(wav_ || suspended == suspended_)
         return;
-    if(suspended)
-        SDL_PauseAudioStreamDevice(stream_);
-    else
-        SDL_ResumeAudioStreamDevice(stream_);
+    // Close the device instead of pausing it: a paused SDL stream keeps the device running and feeds it silence
+    // (audio thread, PipeWire stream and sound card stay awake, the shell sees playback and blocks sleep)
+    if(suspended && stream_)
+    {
+        SDL_DestroyAudioStream(stream_);
+        stream_ = nullptr;
+        suspended_ = true;
+    } else if(!suspended)
+    {
+        suspended_ = false;
+        openDevice();
+    }
 }
 
 void Audio::pump(double seconds)

@@ -291,6 +291,12 @@ void App::setHidden(bool hidden)
     hidden_ = hidden;
     if(audio_)
         audio_->setSuspended(hidden);
+    // SDL keeps the screen saver (and with it idle sleep) inhibited from SDL_Init to SDL_Quit; in the background
+    // nothing is to be watched, so let the system blank the screen and sleep
+    if(hidden)
+        SDL_EnableScreenSaver();
+    else
+        SDL_DisableScreenSaver();
     if(hidden)
     {
         if(screen_)
